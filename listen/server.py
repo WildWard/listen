@@ -72,6 +72,27 @@ class App:
         threading.Thread(target=run, daemon=True).start()
         return {"ok": True}
 
+    def second_opinion(self, folder: str) -> dict:
+        """Run the optional BSG-BAT second opinion in the background (or forget it with an empty folder)."""
+        if not self.survey or self.state != "ready":
+            return {"error": "Open a survey first."}
+        path = Path(folder).expanduser() if folder else None
+        if path is not None and not path.is_dir():
+            return {"error": f"Folder not found: {folder}"}
+        survey = self.survey
+        self.state, self.log = "scanning", ["Asking BSG-BAT for a second opinion" if path else "Removing the second opinion"]
+
+        def run():
+            try:
+                survey.set_second_opinion(path, progress=self.progress)
+            except Exception as e:
+                self.progress(f"Second opinion failed: {e}")
+                traceback.print_exc()
+            self.state = "ready"   # the survey itself is still fine
+
+        threading.Thread(target=run, daemon=True).start()
+        return {"ok": True}
+
     def status(self) -> dict:
         with self.lock:
             return {"state": self.state, "log": self.log[-8:],
@@ -134,6 +155,9 @@ def make_handler(app: App):
                 return self._json(res, 400 if "error" in res else 200)
             if self.path == "/api/reference":
                 res = app.learn_reference(str(body.get("folder") or ""), int(body.get("te") or 1))
+                return self._json(res, 400 if "error" in res else 200)
+            if self.path == "/api/second_opinion":
+                res = app.second_opinion(str(body.get("folder") or ""))
                 return self._json(res, 400 if "error" in res else 200)
             if self.path == "/api/label":
                 if not self._ready():

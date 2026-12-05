@@ -90,12 +90,18 @@ Use your own reference library: a folder with one sub-folder per species, named 
 
 A ready-made regional model trained on ChiroVox recordings would help everyone start faster. ChiroVox recordings are mostly CC BY-NC-ND, so we won't distribute such a model until the recordings' rights holders agree.
 
+## Optional second opinion: BSG-BAT (Europe)
+
+[BSG-BAT](https://doi.org/10.5281/zenodo.15495676) is a free European bat classifier from the bsg-bat team at the University of Helsinki (CC BY 4.0, 21 species in version 0.21). Listen does not include it. If you want it: download `bsgbat.zip` from Zenodo (469 MB), unzip it, install PyTorch into Listen's environment, then open Reference library > Second opinion and point it at the unzipped folder. Listen then shows BSG-BAT's answer under each pass in quick review.
+
+It is a second pair of ears, nothing more: it never changes Listen's suggestion or your labels, and it only knows its own 21 species. For a bat outside that list it still names one of them, often with high confidence, so Listen tells you which species on your regional list the model does not know, and says so next to its answer. It runs on your computer; nothing is uploaded. It is slow on a laptop CPU (about 2 minutes for 19 recordings in our test). We have not published accuracy figures for it on Hungarian recordings yet: we first need to know whether those recordings were part of its training data.
+
 ## Who makes this
 
 WildWard Listen is written and tested by one developer, Antal Kiss, with AI coding assistants. It is a few weeks old and has so far been used by one person on Windows. Every number on this page comes from a test whose code is public in [batlab](https://github.com/WildWard/batlab), including the tests that failed. If it names a bat wrongly on your recordings, or something is hard to use, please open an issue or write to the address below: that is the most useful thing you can send.
 
 ## Licence and credits
 
-MIT licence. Perch 2.0 by Google DeepMind. Validation recordings: Görföl T. et al. (2022) *ChiroVox: a public library of bat calls*, PeerJ 10:e12445, used locally for non-commercial research and not redistributed.
+MIT licence. Perch 2.0 by Google DeepMind. Optional second opinion: BSG-BAT by the bsg-bat team, University of Helsinki (CC BY 4.0, doi 10.5281/zenodo.15495676); its network definition is copied into `listen/second_opinion.py`, the weights are not distributed. Validation recordings: Görföl T. et al. (2022) *ChiroVox: a public library of bat calls*, PeerJ 10:e12445, used locally for non-commercial research and not redistributed.
 
 Questions, recordings to test with, or ideas: **wildward.org@gmail.com**

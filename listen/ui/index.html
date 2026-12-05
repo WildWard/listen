@@ -279,6 +279,7 @@ function showReference() {
     <p style="margin:22px 0 0; display:flex; gap:8px; flex-wrap:wrap"><button class="btn" id="learn">${t("Learn species")}</button>
       ${r ? `<button class="btn ghost" id="forget">${t("Stop using this library")}</button>` : ""}
       <button class="btn ghost" id="back">${t("Back to review")}</button></p>
+    ${secondOpinionForm()}
   </section>`;
   const go = async folder => {
     const res = await (await fetch("/api/reference", { method: "POST", body: JSON.stringify({ folder, te: +$("#rte").value }) })).json();
@@ -288,6 +289,39 @@ function showReference() {
   $("#learn").onclick = () => { const f = $("#rf").value.trim(); if (!f) return toast(t("Type the reference folder first.")); go(f); };
   if ($("#forget")) $("#forget").onclick = () => go("");
   $("#back").onclick = render;
+  const ask = async folder => {
+    const res = await (await fetch("/api/second_opinion", { method: "POST", body: JSON.stringify({ folder }) })).json();
+    if (res.error) return toast(tr(res.error));
+    showScanning();
+  };
+  $("#soAsk").onclick = () => { const f = $("#so").value.trim(); if (!f) return toast(t("Type the BSG-BAT folder first.")); ask(f); };
+  if ($("#soForget")) $("#soForget").onclick = () => ask("");
+}
+
+// Optional second opinion from BSG-BAT (University of Helsinki, CC BY 4.0). It never changes suggestions or labels.
+function secondOpinionForm() {
+  const so = survey.second_opinion;
+  return `<p class="eyebrow" style="margin-top:34px">${t("Second opinion")}</p>
+    <h2>BSG-BAT</h2>
+    <p class="hint">${t("BSG-BAT is a free European bat classifier from the University of Helsinki (CC BY 4.0). If you have downloaded it from Zenodo (doi 10.5281/zenodo.15495676) and PyTorch is installed, WildWard can show its answer next to each pass. It runs on this computer, and it never changes WildWard's suggestion or your labels.")}</p>
+    <p class="hint">${t("It only knows its own species list. For any other bat it still names the closest of those, so treat it as a second pair of ears, not an identification.")}</p>
+    ${so ? `<p class="hint">${t("In use: {0}, {1} species.", `<b>${esc(so.name)}</b>`, so.species.length)}</p>` : ""}
+    ${so && so.missing.length ? `<p class="unusual" role="note"><b>${t("Not in BSG-BAT")}</b> · ${t("{0} species on the list for {1} are not in this model: {2}. For these it will always name another species.", so.missing.length, t(so.region), so.missing.map(m => `<i class="tx">${esc(m)}</i>`).join(", "))}</p>` : ""}
+    <label for="so">${t("BSG-BAT folder (the unzipped bsgbat folder)")}</label>
+    <div class="pickrow"><input id="so" type="text" placeholder="${esc(t("e.g. D:\\Models\\bsgbat"))}" value="${esc(so ? so.path : "")}">${browseBtn("so")}</div>
+    <p style="margin:22px 0 0; display:flex; gap:8px; flex-wrap:wrap"><button class="btn" id="soAsk">${so ? t("Ask again") : t("Ask BSG-BAT")}</button>
+      ${so ? `<button class="btn ghost" id="soForget">${t("Stop using the second opinion")}</button>` : ""}</p>`;
+}
+
+function secondLine(p, name) {
+  const so = survey.second_opinion, s = p.second;
+  if (!so || !s) return "";
+  const known = new Set(so.species);
+  const binomial = name && /^[A-Z][a-z]+ [a-z-]+$/.test(name);
+  const agree = name && (s.species === name || s.species.split(" ")[0] === name);
+  const outside = binomial && !known.has(name);
+  if (s.p < 0.1) return `<p class="sub second" title="${esc(so.credit)}">${t("Second opinion, {0}:", esc(so.name))} ${t("no clear call for it in this pass")}</p>`;
+  return `<p class="sub second" title="${esc(so.credit)}">${t("Second opinion, {0}:", esc(so.name))} <i class="tx">${esc(s.species)}</i> ${pct99(s.p)}%${s.p < 0.5 ? " · " + t("(unsure)") : ""}${agree ? " · " + t("agrees") : ""}${outside ? " · " + t("does not know {0}, so it cannot agree on it", `<i class="tx">${esc(name)}</i>`) : ""}</p>`;
 }
 
 function showScanning() {
@@ -421,6 +455,7 @@ function renderQuick() {
           </div>
           ${pr ? `<button class="btn" data-qlabel="${esc(pr.label)}" aria-keyshortcuts="Enter">${t("Confirm")} <kbd>Enter</kbd></button>` : ""}
         </div>
+        ${secondLine(p, p.label || (pr && pr.label))}
         ${alts.length ? `<div class="alts" aria-label="${t("Other likely species")}">${alts.map((a, i) => `<button class="alt" data-qlabel="${esc(a[0])}" aria-keyshortcuts="${i + 1}"><kbd>${i + 1}</kbd><em>${esc(a[0])}</em>${known >= 5 ? `<small>${pct99(a[1])}%</small>` : ""}</button>`).join("")}</div>` : ""}
         <div class="qactions">
           <input class="field" id="qtype" type="text" list="species" placeholder="${t("Another species or genus…")}" aria-label="${t("Type a species or genus, then press Enter")}" aria-keyshortcuts="/">

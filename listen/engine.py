@@ -107,6 +107,7 @@ class Survey:
         self.reference_te = 1
         self.reference: dict | None = None
         self.context: dict = {"survey": {}, "sites": {}}   # recording conditions: survey-wide, then per detector
+        self.second: dict | None = None   # optional second opinion model: {path, name, species}
         if self.state_path.exists():
             self._load()
 
@@ -116,6 +117,7 @@ class Survey:
         self.passes, self.skipped = s["passes"], s.get("skipped", [])
         self.files_meta = s.get("files_meta", {})
         self.context = s.get("context") or {"survey": {}, "sites": {}}
+        self.second = s.get("second_opinion")
         self.time_expansion = s.get("time_expansion", self.time_expansion)
         self.emb = np.load(self.dir / "embeddings.npy")
         self.reference_path, self.reference_te = s.get("reference_path"), s.get("reference_te", 1)
@@ -130,7 +132,7 @@ class Survey:
         self.dir.mkdir(exist_ok=True)
         self.state_path.write_text(json.dumps({"passes": self.passes, "skipped": self.skipped,
                                                "time_expansion": self.time_expansion, "reference_path": self.reference_path,
-                                               "files_meta": self.files_meta, "context": self.context,
+                                               "files_meta": self.files_meta, "context": self.context, "second_opinion": self.second,
                                                "reference_te": self.reference_te, "saved": time.time()},
                                               indent=1), encoding="utf8")
         np.save(self.dir / "embeddings.npy", self.emb)
@@ -170,6 +172,7 @@ class Survey:
                     owner.append(pid)
             progress(f"read {n}/{len(files)} files, {len(passes)} passes")
         self.passes = passes
+        self.second = None   # new passes: the old second opinions no longer fit, ask again from its page
         if windows:
             progress(f"listening to {len(windows)} call windows with Perch")
             W = embed.embed(np.stack(windows), progress=lambda a, b: progress(f"embedded {a}/{b}"))
@@ -241,6 +244,41 @@ class Survey:
             self.reference_path, self.reference_te = str(library), te
         self.suggest()
         self.save()
+
+    def set_second_opinion(self, folder: Path | None, progress=print, model=None) -> None:
+        """Ask BSG-BAT (or forget it with None) about every pass. Stored per pass as p["second"]; it never
+        changes suggestions or labels. model: an already loaded second_opinion.Model (tests pass a fake)."""
+        if folder is None and model is None:
+            self.second = None
+            for p in self.passes:
+                p.pop("second", None)
+            self.save()
+            return
+        from . import second_opinion
+        model = model or second_opinion.Model(Path(folder))
+        by_file = {}
+        for p in self.passes:
+            by_file.setdefault(p["file"], []).append(p)
+        for n, (rel, ps) in enumerate(by_file.items(), 1):
+            try:
+                y = second_opinion.load_audio(self.folder / rel, self.time_expansion)
+            except Exception as e:   # a recording that moved or broke since the scan: skip its passes
+                progress(f"second opinion: could not read {rel}: {e}")
+                continue
+            for p in ps:
+                seg = y[int(p["start"] * second_opinion.SR): int(p["end"] * second_opinion.SR)]
+                p["second"] = model.opinion(seg)
+            progress(f"second opinion: {n}/{len(by_file)} files")
+        self.second = {"path": model.path, "name": model.name, "species": model.species, "credit": second_opinion.CREDIT}
+        self.save()
+
+    def second_summary(self) -> dict | None:
+        """The second-opinion model and the species on this survey's regional list that it does not know."""
+        if not self.second:
+            return None
+        region = self.context.get("survey", {}).get("region")
+        missing = sorted(set(REGIONS[region]["species"]) - set(self.second["species"])) if region in REGIONS else []
+        return self.second | {"missing": missing, "region": region if region in REGIONS else None}
 
     def known_species(self) -> list[str]:
         ref = list(self.reference["species"]) if self.reference else []
@@ -507,7 +545,7 @@ class Survey:
                 "clusters": sorted(clusters.values(), key=lambda c: c["id"]), "skipped": self.skipped,
                 "activity": activity, "time_source": sorted(s for s in sources if s),
                 "known_species": self.known_species(), "bands": self.known_frequencies(), "sites": sites, "nights": nights, "wind": self.wind_risk(),
-                "self_check": self.self_check(),
+                "self_check": self.self_check(), "second_opinion": self.second_summary(),
                 "context": self.context.get("survey", {}), "context_options": CONTEXT_OPTIONS, "regions": sorted(REGIONS),
                 "reference": {"path": self.reference_path, "species": len(self.reference["species"]),
                               "passes": int(len(self.reference["y"]))} if self.reference else None}
