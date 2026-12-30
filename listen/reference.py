@@ -9,14 +9,15 @@ it again is instant. Nothing leaves the computer.
 """
 import hashlib
 import json
+import os
 from pathlib import Path
 
 import numpy as np
 
-from . import calls as callmod, detect, embed
+from . import calls as callmod, detect, embed, names
 
 CACHE = ".wildward-reference.npz"
-VERSION = "v5"     # raise when calls are measured differently, so libraries are learned again
+VERSION = "v7"     # raise when calls are measured differently, so libraries are learned again
 
 
 def _cache_places(library: Path) -> list[Path]:
@@ -58,7 +59,7 @@ def cached(library: Path, time_expansion: int = 1) -> dict | None:
             z = np.load(cache, allow_pickle=False)
             if str(z["signature"]) == signature:
                 return {"X": z["X"], "F": z["F"], "y": z["y"], "files": z["files"], "species": sorted(set(z["y"].tolist()))}
-        except (OSError, ValueError, KeyError):
+        except Exception:   # not there, or cut short when the computer went off: learn the library again
             continue
     return None
 
@@ -85,7 +86,7 @@ def build(library: Path, time_expansion: int = 1, progress=print, max_passes_per
                     feats.append(callmod.feature_vector(callmod.summarise(callmod.measure_calls(clip, rec.real_sr, around))))
                     windows += own
                     owner += [len(labels)] * len(own)
-                    labels.append(d.name)
+                    labels.append(names.clean(d.name) or d.name)   # a folder "Noise" teaches what is not a bat
                     files.append(f"{d.name}/{f.name}")
             except Exception:
                 skipped += 1
@@ -100,7 +101,10 @@ def build(library: Path, time_expansion: int = 1, progress=print, max_passes_per
     for cache in _cache_places(library):
         try:
             cache.parent.mkdir(parents=True, exist_ok=True)
-            np.savez_compressed(cache, X=X, F=F, y=y, files=files, signature=np.array(signature))
+            tmp = cache.with_name(cache.name + ".tmp")
+            with open(tmp, "wb") as f:
+                np.savez_compressed(f, X=X, F=F, y=y, files=files, signature=np.array(signature))
+            os.replace(tmp, cache)
             break
         except OSError:   # the library is on a disk that cannot be written: try the user's own folder
             continue

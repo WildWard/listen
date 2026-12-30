@@ -29,6 +29,7 @@ MAX_PASS_S = 5.0          # on a busy night the bats never stop: longer runs are
 # the microphone is on air more than half of it. In plain noise that level sits 4.9 dB below the median, which is
 # what the thresholds were tuned on, so it is added back.
 FLOOR_PCT, FLOOR_FIX = 20, 4.9
+SILENCE_DB = -150.0   # quieter than any microphone: zeros in the file
 
 
 @dataclass
@@ -49,7 +50,11 @@ def top_hz(real_sr: float | None) -> float:
 
 
 def noise_floor(db: np.ndarray) -> np.ndarray:
-    """Per frequency bin, the background level in dB (bins x time in, bins x 1 out)."""
+    """Per frequency bin, the background level in dB (bins x time in, bins x 1 out). Stretches of digital silence, with which
+    some detectors and programs fill the gaps between triggers, are not background: they would make everything else a call."""
+    heard = db.max(axis=0) > SILENCE_DB
+    if heard.any() and not heard.all():
+        db = db[:, heard]
     return np.percentile(db, FLOOR_PCT, axis=1, keepdims=True).astype(np.float32) + FLOOR_FIX
 
 

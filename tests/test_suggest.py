@@ -10,6 +10,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from listen import engine  # noqa: E402
 from listen.engine import REGIONS, Survey  # noqa: E402
 
 RNG = np.random.default_rng(7)
@@ -66,6 +67,18 @@ def test_bats_named_here_come_first_and_a_newcomer_keeps_its_button():
     s.label([2], "Barbastella barbastellus"); s.label([3], "Rhinolophus hipposideros")
     offered = [t for t, _ in s.passes[0]["top"]]
     assert len(offered) == 3 and any(t in ("Rhinolophus affinis", "Myotis muricola") for t in offered), offered    # not named here yet, still offered
+
+
+def test_the_rule_for_named_bats_leaves_not_a_bat_alone():
+    noise = RNG.standard_normal(DIM)
+    passes = [((CENTRES["a"] + noise) / 2 + 0.05 * RNG.standard_normal(DIM), 108.0, True) for _ in range(30)] + [(noise, 108.0, True), (CENTRES["b"], 33.0, False)]
+    s = survey_with(passes, LIB); s.label([30], "Not a bat"); s.label([31], "Barbastella barbastellus")
+    share = lambda: [p["suggestion"] == "Not a bat" for p in s.passes[:30]]
+    with_rule = share(); rule, engine.NAMED_HERE = engine.NAMED_HERE, 1.0
+    try:
+        s.suggest(); assert with_rule == share() and 0 < sum(with_rule) < 30      # the same passes with and without the rule
+    finally:
+        engine.NAMED_HERE = rule
 
 
 def test_a_pass_without_a_clean_call_gets_no_suggestion():

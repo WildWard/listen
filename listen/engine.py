@@ -9,8 +9,10 @@ Everything is saved in <folder>/.wildward/ so work survives closing the app:
   backup/           survey.json as it was before each "scan again"
 What the user takes away (tables, report) goes to <folder>/WildWard results/.
 """
+import hashlib
 import json
 import os
+import re
 import shutil
 import time
 import uuid
@@ -127,6 +129,59 @@ def _write(path: Path, fill, keep: Path | None = None) -> None:
             time.sleep(0.2 * (attempt + 1))
 
 
+def _khz(p: dict) -> float:
+    """The frequency a pass is known by: of its calls if they could be measured, else where it is loudest."""
+    return float((p.get("measures") or {}).get("f_char_khz") or p["peak_khz"] or 1.0)
+
+
+def _fingerprint(path: Path) -> str | None:
+    """Recognises a recording after it was moved or renamed: its size and three small pieces of its sound."""
+    try:
+        size = path.stat().st_size
+        h = hashlib.blake2b(str(size).encode(), digest_size=8)
+        with open(path, "rb") as f:
+            for part in (0.25, 0.5, 0.75):
+                f.seek(int(size * part))
+                h.update(f.read(16384))
+        return h.hexdigest()
+    except OSError:
+        return None
+
+
+# folder names that say when, not where: 20261024, 2026-10-24, Night 3, card_2, Data
+_NOT_A_PLACE = re.compile(r"(?i)[\W_]*(((night|day|week|month|card|sd|session|data|recordings?|wav|audio)[\W_]*\d*|\d{4}[\W_]?\d{2}[\W_]?\d{2}|\d{6})[\W_]*)+")
+
+
+class _Windows:
+    """Collects the windows for Perch and hands them over in batches, so an all-night file needs no more memory than a short one."""
+
+    def __init__(self):
+        self.raw, self.done, self.count = [], [], 0
+
+    def add(self, windows: list[np.ndarray]) -> None:
+        self.raw += windows
+        self.count += len(windows)
+        if len(self.raw) >= BATCH_WINDOWS:
+            self._embed()
+
+    def _embed(self) -> None:
+        if self.raw:
+            self.done.append(embed.embed(self.raw))
+            self.raw = []
+
+    def back_to(self, count: int) -> None:
+        """Forget what a recording added that could not be read to its end."""
+        if count < self.count:
+            W = self.take()[:count]
+            self.done, self.count = [W], count
+
+    def take(self) -> np.ndarray:
+        self._embed()
+        W = np.concatenate(self.done) if self.done else np.zeros((0, 1536), np.float32)
+        self.raw, self.done, self.count = [], [], 0
+        return W
+
+
 def _stamp(path: Path) -> dict:
     """Size and date of a file, to notice when it is another one."""
     try:
@@ -233,6 +288,7 @@ class Survey:
         self.lost: list[dict] = []         # labels no pass fits since the last rescan; tried again on the next one
         self.data = ""                     # which embeddings and calls files belong to this state
         self.relearn = False               # the reference library has to be learned again (it changed, or Listen did)
+        self._shared: tuple = (None, 0)    # see _shared_levels
         self.id = uuid.uuid4().hex         # so a page can never label a survey it is not showing
         if self.state_path.exists() or self.previous_path.exists():
             self._load(labels_only)
@@ -242,19 +298,30 @@ class Survey:
         return self.dir / "survey.previous.json"
 
     # ---------- persistence ----------
-    def _read_state(self) -> dict:
-        try:
-            return json.loads(self.state_path.read_text(encoding="utf8"))
-        except (OSError, ValueError):
-            if not self.previous_path.exists():
-                raise ValueError(f"The saved results in {self.dir} cannot be read, and there is no earlier copy.") from None
-            s = json.loads(self.previous_path.read_text(encoding="utf8"))
-            self.notice = "The saved results were damaged, so the copy from just before was opened. Please check your last labels."
+    def _read_state(self, rescue: bool = False) -> dict:
+        """survey.json, or the copy from just before. rescue: whatever can still be read, for a new scan that keeps the labels."""
+        tries = [self.state_path, self.previous_path] + (sorted((self.dir / "backup").glob("survey*.json"), reverse=True) if rescue else [])
+        for path in tries:
+            try:
+                s = json.loads(path.read_text(encoding="utf8"))
+                s["passes"][:1], dict(s)
+            except Exception:   # not there, cut short, or not a survey
+                continue
+            if path != self.state_path:
+                self.notice = "The saved results were damaged, so the copy from just before was opened. Please check your last labels."
             return s
+        if not rescue:
+            raise ValueError(f"The saved results in {self.dir} are damaged. Tick \"Read every recording again\": your labels are kept.")
+        for path in tries[:2]:   # nothing left to rescue: keep the broken files for whoever wants to look, and start new
+            if path.exists():
+                path.replace(path.with_name(f"damaged {datetime.now():%Y%m%d %H%M%S} {path.name}"))
+        self.notice = "The saved results could not be read at all. This is a new scan, without your earlier labels."
+        return {"passes": []}
 
     def _load(self, labels_only: bool = False) -> None:
-        s = self._read_state()
+        s = self._read_state(rescue=labels_only)
         self.passes, self.skipped = s["passes"], s.get("skipped", [])
+        old_style = any("calls" in p for p in self.passes)   # version 0.5 kept the measured calls in here
         for p in self.passes:   # older versions kept "Noise" or "Myotis sp." as typed
             p["label"] = names.clean(p.get("label"))
         self.files_meta, self.files, self.lost = s.get("files_meta", {}), s.get("files", {}), s.get("lost", [])
@@ -267,26 +334,35 @@ class Survey:
             self.relearn = bool(self.reference_path and Path(self.reference_path).is_dir())
             return
         emb, calls_file = self._data_files(self.data)
-        self.emb = np.load(emb) if emb.exists() else self.emb
+        try:
+            self.emb = np.load(emb) if emb.exists() else self.emb
+        except Exception:   # empty or cut short
+            self.emb = np.zeros((0, 1536), np.float32)
         if len(self.emb) != len(self.passes):
             raise ValueError(f"The saved results in {self.dir} are damaged. Tick \"Read every recording again\": your labels are kept.")
-        if calls_file.exists():
+        try:
             with calls_file.open(encoding="utf8") as f:
                 rows = [json.loads(line) for line in f]
-            if len(rows) == len(self.passes):
-                for p, c in zip(self.passes, rows):
-                    p["calls"] = c
+            for p, c in zip(self.passes, rows if len(rows) == len(self.passes) else []):
+                p["calls"] = c
+        except FileNotFoundError:
+            pass
+        except (OSError, ValueError):
+            self.notice = "The measured calls of this survey are damaged. Read every recording again to measure them anew; your labels are kept."
         if self.reference_path and Path(self.reference_path).is_dir():
             self.reference = refmod.cached(Path(self.reference_path), self.reference_te)
             self.relearn = self.reference is None
-        self._complete_files()
+        if self._complete_files() or old_style:
+            if old_style:
+                self._backup()
+            self.save(everything=old_style)   # in the new way, with the calls in a file of their own
         self.suggest()   # refresh suggestions and flags: surveys saved by older versions lack genus and unusual fields
 
     def _data_files(self, data: str) -> tuple[Path, Path]:
         end = f" {data}" if data else ""   # version 0.5 had one name for all
         return self.dir / f"embeddings{end}.npy", self.dir / f"calls{end}.jsonl"
 
-    def _complete_files(self) -> None:
+    def _complete_files(self) -> bool:
         """Surveys from version 0.5 do not say how long each recording is. Without that the recording effort is wrong."""
         known = ({p["file"] for p in self.passes} | set(self.files_meta)) - set(self.files)
         for rel in known:
@@ -294,11 +370,11 @@ class Survey:
             try:
                 info = detect.sf.info(path)
                 start = timestamps.recording_start(path, self.files_meta.get(rel))
-                self.files[rel] = {"seconds": round(info.frames / info.samplerate / self.te_for(rel), 2), "start": start[0], "source": start[1]} | _stamp(path)
+                self.files[rel] = {"seconds": round(info.frames / info.samplerate / self.te_for(rel), 2), "start": start[0], "source": start[1],
+                                   "print": _fingerprint(path)} | _stamp(path)
             except Exception:   # moved or unreadable since: then its effort stays unknown
                 continue
-        if known and self.files:
-            self.save(everything=False)
+        return bool(known & set(self.files))
 
     def save(self, everything: bool = True) -> None:
         """Write the survey so that a crash or a full disk can never destroy it: every file is written next to the old
@@ -345,6 +421,35 @@ class Survey:
         self.skipped = [s for s in self.skipped if (self.folder / s["file"]).exists()
                         and ("size" not in s or _stamp(self.folder / s["file"]) == {k: s.get(k) for k in ("size", "changed")})]
 
+    def follow_moves(self) -> None:
+        """Recordings that were moved or renamed since the last scan keep their passes and labels. They are recognised by their content
+        (in older surveys by name, size and date). When two recordings could be meant, nothing is guessed."""
+        gone = {rel: i for rel, i in self.files.items() if not (self.folder / rel).exists()}
+        if not gone:
+            return
+        known, by_print, by_name = self._known(), {}, {}
+        for path in detect.audio_files(self.folder)[0]:
+            if (rel := str(path.relative_to(self.folder))) not in known:
+                st = _stamp(path)
+                by_print.setdefault(_fingerprint(path), []).append(rel)
+                by_name.setdefault((path.name, st["size"], st["changed"]), []).append(rel)
+        if not by_print:
+            return
+        key = lambda rel, i: (by_print, i["print"]) if i.get("print") else (by_name, (Path(rel).name, i.get("size"), i.get("changed")))
+        wanted = [key(rel, i)[1] for rel, i in gone.items()]
+        to = {rel: new[0] for rel, i in gone.items() if len(new := key(rel, i)[0].get(key(rel, i)[1], [])) == 1 and wanted.count(key(rel, i)[1]) == 1}
+        if not to:
+            return
+        self.files, self.files_meta = ({to.get(k, k): v for k, v in d.items()} for d in (self.files, self.files_meta))
+        for x in [*self.passes, *self.lost]:
+            x["file"] = to.get(x["file"], x["file"])
+        self.notice = self.notice or f"{len(to)} recordings were moved or renamed. Their passes and labels moved with them."
+        self.save(everything=False)
+
+    def missing(self) -> int:
+        """How many recordings of this survey are no longer in the folder."""
+        return sum(1 for rel in self.files if not (self.folder / rel).exists())
+
     def pending(self) -> list[str]:
         """Recordings in the folder that no scan has read yet (a new memory card, or a scan that was stopped)."""
         self._retry()
@@ -356,8 +461,8 @@ class Survey:
         return sum(1 for rel, i in self.files.items() if "size" in i and (self.folder / rel).exists()
                    and _stamp(self.folder / rel) != {k: i.get(k) for k in ("size", "changed")})
 
-    def _read_file(self, rel: str, first_id: int, media_dir: Path) -> tuple[dict, list[np.ndarray]]:
-        """Everything Listen wants to know about one recording, and the call windows for Perch."""
+    def _read_file(self, rel: str, first_id: int, media_dir: Path, windows: _Windows) -> dict:
+        """Everything Listen wants to know about one recording. The call windows for Perch go into windows."""
         path = self.folder / rel
         meta = metadata.read(path)
         te = meta.get("time_expansion")   # the detector knows better than the menu, unless what it says cannot be
@@ -366,8 +471,8 @@ class Survey:
             te = self.time_expansion
         rec = detect.Recording(path, te)
         start = timestamps.recording_start(path, meta)
-        out = {"file": rel, "meta": meta, "passes": [], "info": {"seconds": round(rec.duration, 2), "start": start[0], "source": start[1]} | _stamp(path)}
-        windows = []
+        out = {"file": rel, "meta": meta, "passes": [], "info": {"seconds": round(rec.duration, 2), "start": start[0], "source": start[1],
+                                                                       "print": _fingerprint(path)} | _stamp(path)}
         for p in detect.find_in(rec, rel):
             pid = first_id + len(out["passes"])
             offset = max(0.0, p.start - CONTEXT_S)
@@ -383,8 +488,8 @@ class Survey:
                 "label": None, "suggestion": None, "confidence": None, "cluster": None, "n_windows": len(own),
                 "time": timestamps.at(start, p.start), "measures": summary, "sound": callmod.sound_type(summary),
                 "calls": callmod.as_rows(measured, callmod.dominant(measured) if measured else [])[:60]})
-            windows += own
-        return out, windows
+            windows.add(own)
+        return out
 
     def scan(self, progress=print, again: bool = False, report=None, te: int | None = None) -> None:
         """Read the recordings that are not in the survey yet, find passes, make media, embed with Perch, cluster.
@@ -392,10 +497,18 @@ class Survey:
         The work is saved every few files: a scan that was stopped, or crashed, goes on where it was.
         report(done, total, seconds left) feeds the progress bar."""
         self.stop = False
+        self.follow_moves()
+        self._retry()
+        ours, other = detect.audio_files(self.folder)
+        if again or any(str(p.relative_to(self.folder)) not in self._known() for p in ours):
+            progress("Loading the sound model")
+            embed.ready()   # before anything is touched: if this cannot work, say so now and not after an hour
         old = None
         if again and (self.passes or self.lost):
             old = {"labels": [{"file": p["file"], "start": p["start"], "end": p["end"], "channel": p.get("channel", 0), "label": p["label"],
-                               "check": p.get("check"), "te": self.te_for(p["file"])} for p in self.passes if p.get("label")] + self.lost, "media": self.media}
+                               "check": p.get("check"), "te": self.te_for(p["file"]), "khz": _khz(p)}
+                              | {k: v for k, v in self.files.get(p["file"], {}).items() if k in ("print", "size", "changed")}
+                              for p in self.passes if p.get("label")] + self.lost, "media": self.media}
             self._backup()
         if again:
             self.time_expansion = te or self.time_expansion   # only now: the old labels' times are in the old setting
@@ -405,32 +518,28 @@ class Survey:
         if again:
             self.media = self.dir / part.media_name
         self.media.mkdir(parents=True, exist_ok=True)
-        ours, other = detect.audio_files(self.folder)
-        self._retry()
         have = self._known() | part.done
         todo = [str(p.relative_to(self.folder)) for p in ours if str(p.relative_to(self.folder)) not in have]
         total, t0, last_save = len(todo) + len(part.done), time.time(), time.time()
-        if todo:
-            progress("Loading the sound model")
-            embed.ready()   # before reading anything: if this cannot work, say so now and not after an hour
-        batch, windows, n_passes = [], [], len(self.passes) + part.n_passes
+        batch, windows, n_passes = [], _Windows(), len(self.passes) + part.n_passes
         for n, rel in enumerate(todo, len(part.done) + 1):
             if self.stop:
                 break
+            before = windows.count
             try:
-                rec, own = self._read_file(rel, n_passes, self.media)
+                rec = self._read_file(rel, n_passes, self.media, windows)
             except Exception as e:  # unreadable or wrong rate: report it, keep going
-                rec, own = {"file": rel, "reason": str(e) or type(e).__name__, "stamp": _stamp(self.folder / rel)}, []
+                rec = {"file": rel, "reason": str(e) or type(e).__name__, "stamp": _stamp(self.folder / rel)}
+                windows.back_to(before)
             batch.append(rec)
-            windows += own
             n_passes += len(rec.get("passes", []))
-            if len(windows) >= BATCH_WINDOWS or time.time() - last_save > 60:
-                part.add(batch, embed.embed(windows))
-                batch, windows, last_save = [], [], time.time()
+            if windows.count >= BATCH_WINDOWS or time.time() - last_save > 60:
+                part.add(batch, windows.take())
+                batch, last_save = [], time.time()
             progress(f"read {n}/{total} files, {n_passes} passes")
             if report:
                 report(n, total, (time.time() - t0) / (n - total + len(todo)) * (total - n))
-        part.add(batch, embed.embed(windows))
+        part.add(batch, windows.take())
         if self.stop:
             part.close()
             return
@@ -449,6 +558,7 @@ class Survey:
         self.emb = np.concatenate([self.emb, emb]) if len(emb) else self.emb
         listed = {s["file"] for s in self.skipped}
         self.skipped += [{"file": rel, "reason": why} for p, why in other if (rel := str(p.relative_to(self.folder))) not in listed]
+        self.skipped = list({k["file"]: k for k in self.skipped}.values())
         if old:
             self._carry_labels(old)
         self.apply_clock()
@@ -468,22 +578,20 @@ class Survey:
     def _carry_labels(self, old: dict) -> None:
         """After a rescan: give every new pass the label its old self had (same recording, overlapping in time). Labels that
         find no pass are kept in self.lost and tried again next time, so a wrong setting never costs anyone their work."""
-        by_file, by_name = {}, {}
+        by_file = {}
         for p in self.passes:
             by_file.setdefault(p["file"], []).append(p)
-        for rel in set(self.files) | set(by_file):
-            by_name.setdefault(Path(rel).name, set()).add(rel)
         kept, self.lost = 0, []
         for o in old["labels"]:
-            rel = o["file"]
-            if rel not in self.files and len(by_name.get(Path(rel).name, ())) == 1:   # moved to another sub-folder
-                rel = next(iter(by_name[Path(rel).name]))
+            rel, now = o["file"], self.files.get(o["file"], {})
+            # Is there another recording behind the same name (a new card copied over the old one)? Then the frequency must fit too.
+            other_file = "size" in o and (o["print"] != now.get("print") if o.get("print") else (o["size"], o["changed"]) != (now.get("size"), now.get("changed")))
             k = o.get("te", 1) / self.te_for(rel)   # with another time expansion the same moment has another time
             a, b, best, share = o["start"] * k, o["end"] * k, None, 0.0
             for p in by_file.get(rel, []):
                 part = (min(b, p["end"]) - max(a, p["start"])) / max(1e-6, min(b - a, p["end"] - p["start"]))
                 part += p.get("channel", 0) == o.get("channel", 0)
-                if p["label"]:
+                if p["label"] or other_file and abs(_khz(p) / (o["khz"] * self.te_for(rel) / o.get("te", 1)) - 1) > 0.1:
                     continue
                 if min(b, p["end"]) - max(a, p["start"]) > .5 * min(b - a, p["end"] - p["start"]) and part > share:
                     best, share = p, part
@@ -527,7 +635,9 @@ class Survey:
             p = self.passes[pid]
             rec = detect.Recording(self.folder / p["file"], self.te_for(p["file"]))
             clip = rec.segment(p["start"], min(p["end"], p["start"] + 2), p.get("channel", 0))
-            media.spectrogram_png(clip, out, width=1200, height=540)
+            tmp = out.with_name(f"{pid}_big4.part.png")
+            media.spectrogram_png(clip, tmp, width=1200, height=540)
+            os.replace(tmp, out)   # closing the app now can never leave half a picture behind
         return out
 
     def cluster(self, threshold: float = 0.25) -> None:
@@ -663,9 +773,11 @@ class Survey:
             self.flag_unusual()
             return
         proba = clf.predict_proba(own[[p["id"] for p in todo]])
-        here = np.isin(clf.classes_, list({p["label"] for p in labelled}))
-        if here.any() and not here.all():
-            proba = proba * np.where(here, NAMED_HERE, 1.0)
+        bats = np.array([names.is_taxon(str(c)) for c in clf.classes_])
+        here = np.isin(clf.classes_, list({p["label"] for p in labelled})) & bats
+        if here.any() and not here[bats].all():   # this only sorts the bats among themselves: the likeliest one keeps its lead over "Not a bat"
+            q = proba[:, bats] * np.where(here[bats], NAMED_HERE, 1.0)
+            proba[:, bats] = q * (proba[:, bats].max(axis=1, keepdims=True) / q.max(axis=1, keepdims=True))
             proba /= proba.sum(axis=1, keepdims=True)
         # genus of each class: the first word of a binomial; one-word labels (genus or "Unknown") stand alone
         genus_of = np.array([names.genus(str(c)) for c in clf.classes_])
@@ -681,7 +793,7 @@ class Survey:
             # runners-up for one-key review: the right answer is often second when the top guess is wrong. The third place is kept
             # for the likeliest bat that has not been named here yet, or a newcomer would never be offered.
             order = pr.argsort()[::-1]
-            three, new_here = list(order[:3]), next((j for j in order if not here[j] and names.is_taxon(str(clf.classes_[j]))), None)
+            three, new_here = list(order[:3]), next((j for j in order if bats[j] and not here[j]), None)
             if here.any() and new_here is not None and new_here not in three:
                 three[-1] = new_here
             n["top"] = [[str(clf.classes_[j]), round(calibrated(float(pr[j]), "species"), 3)] for j in three]
@@ -805,10 +917,12 @@ class Survey:
         by_hour, by_night, n_lab, n_snd = {}, {}, 0, 0
         for p in self.bat_passes():
             kind = self.open_air(p)
-            if not kind:
+            if not kind or not p["label"] and names.is_noise(p["suggestion"]):
                 continue
             n_lab, n_snd = n_lab + (kind == "labelled"), n_snd + (kind == "by sound")
             tm = p.get("time") or {}
+            if tm.get("source") == "file date":   # when a file was copied says nothing about bats
+                continue
             if tm.get("hour") is not None:
                 by_hour[tm["hour"]] = by_hour.get(tm["hour"], 0) + 1
             if tm.get("iso"):
@@ -818,11 +932,21 @@ class Survey:
                 "top_nights": sorted(by_night.items(), key=lambda kv: -kv[1])[:5], "nights": len(by_night)}
 
     def site_of(self, rel: str) -> str | None:
-        """Where a recording was made: the sub-folder it is in and the detector's serial number (one detector can serve
-        two places), or whichever of the two is there, else its GPS position."""
-        m, parts = self.files_meta.get(rel, {}), Path(rel).parts
-        named = " · ".join(x for x in (parts[0] if len(parts) > 1 else None, m.get("serial")) if x)
+        """Where a recording was made: its folder and the detector's serial number (one detector can serve two places), or whichever
+        of the two is there, else its GPS position. The folder that counts is the first one that differs between recordings and says
+        where, not when: October/River/2026-10-24 is the site River."""
+        m, folders, k = self.files_meta.get(rel, {}), Path(rel).parts[:-1], self._shared_levels()
+        place = next((d for d in [*folders[k:], *reversed(folders[:k])] if not _NOT_A_PLACE.fullmatch(d)), None)
+        named = " · ".join(x for x in (place, m.get("serial")) if x)
         return named or (f"{m['lat']:.4f},{m['lon']:.4f}" if "lat" in m else None)
+
+    def _shared_levels(self) -> int:
+        """How many folder levels all recordings have in common. Those cannot tell places apart."""
+        files = set(self.files) | {p["file"] for p in self.passes} | set(self.files_meta)
+        if self._shared[0] != files:
+            folders = [Path(f).parts[:-1] for f in files]
+            self._shared = files, len(os.path.commonprefix(folders)) if folders else 0
+        return self._shared[1]
 
     def bat_passes(self) -> list[dict]:
         """Passes that count as bat activity: all but the ones a person marked as not a bat."""

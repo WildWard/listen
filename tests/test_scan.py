@@ -4,6 +4,8 @@ stand-in for the Perch model, so they need neither a download nor much time.
 Run with:  python -m pytest tests      or      python tests/test_scan.py
 """
 import json
+import os
+import shutil
 import sys
 import tempfile
 import threading
@@ -271,6 +273,8 @@ def test_old_surveys_still_open():
     s = engine.Survey(d)
     assert s.passes[0]["label"] == "Myotis muricola" and s.passes[0]["calls"] and not s.pending() and s.big_spectrogram(0).exists()
     out = report.export(s); assert not out["problems"], out["problems"]
+    again = engine.Survey(d)                              # and the measured calls are still there the next time
+    assert again.passes[0]["calls"] == s.passes[0]["calls"] and list((w / "backup").glob("*.json"))
 
 
 # ---------- not a bat, undo, exports ----------
@@ -519,6 +523,181 @@ def test_names():
     assert [c(x) for x in (" insects ", "Myotis sp.", "Myotis spp", "Myotis  muricola", "")] == [names.NOT_A_BAT, "Myotis", "Myotis", "Myotis muricola", None]
     good = ("Myotis", "Myotis muricola", "Myotis cf. muricola", "Rhinolophus affinis superans"); bad = ("C bat call", "myotis muricola", "Unknown (not in library)", names.NOT_A_BAT, "SP2", "Bat 1", "Myotis A", "")
     assert all(map(names.scientific, good)) and not any(map(names.scientific, bad))
+
+
+# ---------- found by the second independent review ----------
+
+def test_labels_never_move_to_another_sites_recording():
+    """Two detectors on the same schedule write the same file names."""
+    d = folder(("Site A/20261024_213000.wav", dict(bats=[(.5, 50)])), ("Site B/20261024_213000.wav", dict(bats=[(.5, 90)])))
+    s = scan(d); a = next(p["id"] for p in s.passes if p["file"].startswith("Site A")); s.label([a], "Myotis muricola")
+    away = Path(tempfile.mkdtemp()) / "a.wav"; (d / "Site A" / "20261024_213000.wav").replace(away)
+    s = engine.Survey(d); s.scan(progress=lambda m: None, again=True)
+    assert [p["label"] for p in s.passes] == [None] and len(s.lost) == 1 and "0 of your 1" in s.notice
+    away.replace(d / "Site A" / "20261024_213000.wav")
+    s = engine.Survey(d); s.scan(progress=lambda m: None, again=True)
+    assert {p["file"][:6]: p["label"] for p in s.passes} == {"Site A": "Myotis muricola", "Site B": None} and not s.lost
+
+
+def test_moved_recordings_are_not_counted_twice():
+    d = folder(*[(f"2026102{i}_213000.wav", dict(bats=[(.5, 50 + 9 * i)], seed=i)) for i in (1, 2, 3)])
+    s = scan(d); s.label([0, 1, 2], "Myotis muricola")
+    (d / "River").mkdir()
+    for f in d.glob("*.wav"): f.replace(d / "River" / f.name.replace("2026", "renamed 2026"))
+    app = server.App(); assert app.open(str(d), None, False) == {"ok": True} and app.state == "ready"      # nothing to scan
+    s = app.survey; assert len(s.passes) == 3 and len(s.files) == 3 and all(p["file"].startswith("River") and p["label"] for p in s.passes) and "3 recordings were moved" in s.notice
+    (d / "River" / s.passes[0]["file"].split("River")[1][1:]).unlink()
+    app.open(str(d), None, False); assert app.survey.missing() == 1 and "no longer in the folder" in app.survey.notice
+
+
+def test_a_new_card_with_the_same_file_names_gets_no_old_labels():
+    d = folder(("M00001.wav", dict(bats=[(.5, 50)])), ("M00002.wav", dict(bats=[(.5, 55)])))
+    scan(d).label([0, 1], "Myotis muricola")
+    recording(d / "M00001.wav", [(.5, 90)], seed=5); recording(d / "M00002.wav", [(.5, 56)], seed=6)
+    s = engine.Survey(d); s.scan(progress=lambda m: None, again=True)
+    assert [p["label"] for p in s.passes] == [None, "Myotis muricola"] and len(s.lost) == 1
+
+
+def test_gaps_of_digital_silence_do_not_hide_the_bats():
+    d = Path(tempfile.mkdtemp()); sr = 384_000; x = np.zeros(10 * sr); rng = np.random.default_rng(1)
+    for t0 in (1.0, 4.0, 7.0):
+        a = int(t0 * sr); x[a:a + sr] = rng.normal(0, .002, sr)
+        for k in range(9):
+            b = a + int((.05 + k * .1) * sr); n = int(.006 * sr); x[b:b + n] += .3 * signal.windows.tukey(n, .2) * np.sin(2 * np.pi * 50_000 * np.arange(n) / sr)
+    sf.write(d / "gaps.wav", x, sr, subtype="PCM_16")
+    s = scan(d); assert len(s.passes) == 3 and all(abs(f - 50) < 1.5 for f in f_chars(s)), f_chars(s)
+
+
+def test_a_failed_scan_leaves_the_saved_survey_open():
+    d = folder(("a.wav", dict(bats=[(.5, 50)])))
+    scan(d).label([0], "Myotis muricola"); recording(d / "b.wav", [(.5, 90)])
+    def broken(): raise MemoryError("no memory")
+    ready, embed.ready = embed.ready, broken
+    try:
+        for again in (True, False):
+            app = server.App(); app.open(str(d), None, again); s = wait(app)
+            assert app.state == "ready" and [p["label"] for p in s.passes] == ["Myotis muricola"] and "no memory" in s.notice and not s.unfinished()
+    finally:
+        embed.ready = ready
+    app = server.App(); app.open(str(d), None, False); assert len(wait(app).passes) == 2
+
+
+def test_damaged_files_never_lock_a_survey():
+    def fresh():
+        d = folder(("a.wav", dict(bats=[(.5, 50)]))); s = scan(d); s.label([0], "Myotis muricola"); return d, s, d / ".wildward"
+    def after(d, rescan):
+        app = server.App(); got = app.open(str(d), None, rescan); return got, (wait(app) if "ok" in got else None)
+    d, s, w = fresh(); s._data_files(s.data)[0].write_bytes(b"")                       # empty numbers
+    assert "Tick" in after(d, False)[0]["error"] and [p["label"] for p in after(d, True)[1].passes] == ["Myotis muricola"]
+    d, s, w = fresh(); s._data_files(s.data)[1].write_text("{broken")                  # damaged calls: opens, and says so
+    s = after(d, False)[1]; assert s.passes[0]["label"] and "measured calls" in s.notice
+    d, s, w = fresh(); s._backup()                                                      # both copies cut short, a backup is there
+    for f in ("survey.json", "survey.previous.json"): (w / f).write_text('{"passes": [{"id"')
+    assert "Tick" in after(d, False)[0]["error"] and [p["label"] for p in after(d, True)[1].passes] == ["Myotis muricola"]
+    d, s, w = fresh(); shutil.rmtree(w / "backup", ignore_errors=True)                  # nothing left at all
+    for f in ("survey.json", "survey.previous.json"): (w / f).write_text("")
+    s = after(d, True)[1]; assert len(s.passes) == 1 and "could not be read" in s.notice and list(w.glob("damaged *"))
+
+
+def test_a_long_busy_recording_does_not_fill_the_memory():
+    d = folder(("night.wav", dict(bats=[(.2 + i * 2.0, 50) for i in range(60)], seconds=121, n_calls=5)))
+    s, most, real = engine.Survey(d), [0], engine._Windows.add
+    def add(self, w):
+        real(self, w); most[0] = max(most[0], len(self.raw))
+    engine._Windows.add, small, engine.BATCH_WINDOWS = add, engine.BATCH_WINDOWS, 16
+    try: s.scan(progress=lambda m: None)
+    finally: engine._Windows.add, engine.BATCH_WINDOWS = real, small
+    assert len(s.passes) == 60 and len(s.emb) == 60 and most[0] < 24 and np.linalg.norm(s.emb, axis=1).min() > .1
+
+
+def test_a_recording_that_breaks_off_leaves_no_numbers_behind():
+    w = engine._Windows(); batch, engine.BATCH_WINDOWS = engine.BATCH_WINDOWS, 4
+    try:
+        for part in range(3): w.add([np.full(160_000, 1.0 + part, np.float32)] * 3)
+        w.back_to(4); assert w.count == 4; w.add([np.ones(160_000, np.float32)]); assert w.take().shape == (5, 1536) and w.count == 0
+    finally: engine.BATCH_WINDOWS = batch
+
+
+def test_the_other_window_is_found_behind_a_proxy_and_on_another_computer():
+    d = folder(("a.wav", dict(bats=[(.5, 50)]))); scan(d)
+    app = server.App(); srv = server.serve(app, 0); threading.Thread(target=srv.serve_forever, daemon=True).start()
+    old = {k: os.environ.get(k) for k in ("http_proxy", "no_proxy")}
+    try:
+        app.open(str(d), None, False); wait(app); os.environ["http_proxy"], os.environ["no_proxy"] = "http://127.0.0.1:9", ""      # nobody answers there
+        second = server.App(); second.port = 1; assert "already open" in second.open(str(d), None, False).get("error", "")
+    finally:
+        for k, v in old.items(): os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
+        srv.shutdown(); srv.server_close()
+    (d / ".wildward" / "open.json").write_text(json.dumps({"port": 8790, "computer": "FIELD-LAPTOP"}))
+    app = server.App(); app.port = 8790; assert app.open(str(d), None, False) == {"ok": True} and "FIELD-LAPTOP" in wait(app).notice
+
+
+def test_labels_given_just_before_opening_again_are_kept():
+    d = folder(("a.wav", dict(bats=[(.5, 50)]))); scan(d)
+    app = server.App(); app.open(str(d), None, False); s = wait(app)
+    def slow():
+        with app.lock:
+            threading.Event().wait(.4); s.label([0], "Myotis muricola")
+    t = threading.Thread(target=slow); t.start(); threading.Event().wait(.1); app.open(str(d), None, False); t.join()
+    assert wait(app).passes[0]["label"] == "Myotis muricola"
+
+
+def test_sites_are_places_not_dates():
+    s = engine.Survey(Path(tempfile.mkdtemp()))
+    def sites(*files):
+        s.files = {str(Path(f)): {} for f in files}; return [s.site_of(str(Path(f))) for f in files]
+    assert sites("October/River/a.wav", "October/Cave/a.wav") == ["River", "Cave"]
+    assert sites("River/2026-10-24/a.wav", "River/2026-10-25/a.wav") == ["River", "River"]
+    assert sites("20261024/River/a.wav", "20261025/River/a.wav", "20261025/Cave/a.wav") == ["River", "River", "Cave"]
+    assert sites("Plot 1/Night 1/a.wav", "Plot 1/Night 2/a.wav", "Plot 2/Night 1/a.wav") == ["Plot 1", "Plot 1", "Plot 2"]
+    assert sites("20261024/a.wav", "20261025/a.wav") == [None, None] and sites("a.wav", "River/b.wav") == [None, "River"] and sites("River/a.wav") == ["River"]
+
+
+def test_wind_part_leaves_out_copy_dates_and_what_is_not_a_bat():
+    d = folder(("nodate.wav", dict(bats=[(.5, 25)])), ("20261024_213000.wav", dict(bats=[(.5, 25)], seed=2)))
+    s = scan(d); s.label([p["id"] for p in s.passes], "Mops plicatus"); w = s.wind_risk()
+    assert w["labelled"] == 2 and w["by_hour"] == {21: 1} and w["nights"] == 1
+    s.label([0], None); s.passes[0]["suggestion"] = names.NOT_A_BAT; assert s.wind_risk()["labelled"] + s.wind_risk()["by_sound"] == 1
+
+
+def test_a_library_folder_called_noise_teaches_what_is_not_a_bat():
+    lib = folder(("Myotis muricola/a.wav", dict(bats=[(.5, 50)])), ("Noise/n.wav", dict(bats=[(.5, 24)], seed=3)), ("Hipposideros larvatus/h.wav", dict(bats=[(.5, 90)], seed=4)))
+    d = folder(("x.wav", dict(bats=[(.5, 24)], seed=9))); s = scan(d); s.set_reference(lib, 1, progress=lambda m: None)
+    assert "Noise" not in s.reference["species"] and names.NOT_A_BAT in s.reference["species"] and "Noise" not in s.known_species()
+    for c in lib.glob(".wildward-reference*.npz"): c.write_bytes(c.read_bytes()[:200])       # cut short when the computer went off
+    s = engine.Survey(d); assert s.relearn and s.passes
+
+
+def test_a_big_picture_is_whole_or_not_there():
+    d = folder(("a.wav", dict(bats=[(.5, 50)]))); s = scan(d); real = engine.media.spectrogram_png
+    def half(clip, path, **kw):
+        Path(path).write_bytes(b"half a picture"); raise KeyboardInterrupt
+    engine.media.spectrogram_png = half
+    try: s.big_spectrogram(0); raise AssertionError
+    except KeyboardInterrupt: pass
+    finally: engine.media.spectrogram_png = real
+    assert s.big_spectrogram(0).stat().st_size > 2000
+
+
+def test_sweeps_with_a_long_flat_tail_are_not_tones():
+    sr = 384_000
+    for parts, hint in (((45, 25, 3), (25, 24.4, 12)), "open-air"), (((90, 47, 2), (47, 46, 9)), "vesper"):
+        f = np.concatenate([np.linspace(a * 1e3, b * 1e3, int(ms / 1000 * sr)) for a, b, ms in parts]); call = .3 * signal.windows.tukey(len(f), .05) * np.sin(2 * np.pi * np.cumsum(f) / sr)
+        x = np.random.default_rng(1).normal(0, .002, sr)
+        for k in range(8): x[20_000 + k * 44_000: 20_000 + k * 44_000 + len(call)] += call
+        s = calls.summarise(calls.measure_calls(x.astype(np.float32), sr)); assert hint in calls.sound_type(s)["hint"], (s, calls.sound_type(s))
+
+
+def test_echoes_are_not_calls():
+    """Ten calls 100 ms apart, each with a tail of weaker and weaker echoes, are ten calls of about 12 ms."""
+    sr = 384_000; n = int(.012 * sr); call = .3 * signal.windows.tukey(n, .1) * np.sin(2 * np.pi * np.cumsum(np.linspace(46e3, 40e3, n)) / sr); rng = np.random.default_rng(2)
+    x = rng.normal(0, .0015, int(1.1 * sr))
+    for k in range(10):
+        a = int((.03 + .1 * k) * sr); x[a:a + n] += call
+        for ms, db in ((15, 12), (19, 15), (23, 19), (28, 22), (33, 25)):
+            b, m = a + int(ms / 1000 * sr), n // 5; x[b:b + m] += 10 ** (-db / 20) * call[-m:]
+    s = calls.summarise(calls.measure_calls(x.astype(np.float32), sr))
+    assert s["n_calls"] == 10 and abs(s["interval_ms"] - 100) < 3 and 8 < s["duration_ms"] < 20, s
 
 
 if __name__ == "__main__":

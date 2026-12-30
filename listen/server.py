@@ -2,6 +2,7 @@
 import json
 import mimetypes
 import os
+import platform
 import re
 import socket
 import subprocess
@@ -46,12 +47,14 @@ class App:
                 return {"error": "A scan is already running."}
             if other := self._open_elsewhere(path):
                 return {"error": f"This survey is already open in another WildWard Listen window ({other}). Close it there first."}
-            try:
-                survey = Survey(path, te or 1)
-            except ValueError as e:
-                if not rescan:
-                    return {"error": str(e)}
-                survey = Survey(path, te or 1, labels_only=True)
+            with self.lock:   # labels still being saved go first, or this would read the survey from before them
+                try:
+                    survey = Survey(path, te or 1)
+                except Exception as e:
+                    if not rescan:
+                        return {"error": str(e) if isinstance(e, ValueError) else f"The saved results cannot be read ({e}). Tick \"Read every recording again\": your labels are kept."}
+                    survey = Survey(path, te or 1, labels_only=True)
+                survey.follow_moves()
             left, saved = survey.unfinished(), survey.time_expansion
             if te and te != saved and (survey.passes or survey.lost) and not rescan:
                 return {"error": f"This survey was read as {'real time' if saved == 1 else f'time-expanded {saved}x'}. "
@@ -63,11 +66,14 @@ class App:
             with self.lock:   # labels still being saved in the survey that is open now go first
                 self._release()
                 self.survey, self.progress_now = survey, None
-            self._claim(path)
+            if elsewhere := self._claim(path):
+                survey.notice = f"This survey was last opened on the computer {elsewhere}. If it is still open there, close it there first, or one of you overwrites the other's labels."
             if not again and not news and not left and not survey.relearn:
                 self.state, self.log = "ready", [f"Opened saved results for {path}"]
                 if n := survey.changed():
                     survey.notice = survey.notice or f"{n} recordings have changed since they were read. Read every recording again to update them; your labels are kept."
+                if n := survey.missing():
+                    survey.notice = survey.notice or f"{n} recordings of this survey are no longer in the folder. Their passes still count. Read every recording again to leave them out."
                 return {"ok": True}
             self.state = "scanning"
             self.log = [f"Scanning {path}"] if again else [f"{len(news)} new recordings found, scanning only those"] if news or left else [f"Opening {path}"]
@@ -93,7 +99,15 @@ class App:
             except Exception as e:  # show the problem in the browser instead of dying silently
                 self.progress(f"Scan failed: {e}")
                 traceback.print_exc()
-                self.state = "error"
+                try:
+                    fresh = Survey(path, te or 1)
+                except Exception:
+                    fresh = None
+                if fresh and fresh.passes:   # what was there before is still on disk, untouched
+                    fresh.notice = f"The scan failed: {e}. Your saved results are open and unchanged."
+                    self.survey, self.state = fresh, "ready"
+                else:
+                    self.state = "error"
 
         threading.Thread(target=run, daemon=True).start()
         return {"ok": True}
@@ -108,14 +122,15 @@ class App:
 
     # Two windows on one survey would overwrite each other's labels. Each server leaves its address in the folder.
     def _open_elsewhere(self, path: Path) -> str | None:
-        try:
-            port = int(json.loads((path / ".wildward" / "open.json").read_text(encoding="utf8"))["port"])
-        except (OSError, ValueError, KeyError, TypeError):
-            return None   # no note
+        note = self._note(path)
+        if not note or note.get("computer", platform.node()) != platform.node():
+            return None
+        port = int(note["port"])
         if port == self.port:
             return None
         try:
-            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/status", timeout=4) as r:
+            # straight there: the proxy of a university or an office knows nothing about this computer
+            with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(f"http://127.0.0.1:{port}/api/status", timeout=4) as r:
                 there = json.loads(r.read()).get("folder")
             return f"127.0.0.1:{port}" if there and Path(there).resolve() == path.resolve() else None
         except (TimeoutError, socket.timeout):
@@ -125,13 +140,25 @@ class App:
         except (OSError, ValueError):
             return None   # nobody answers there any more
 
-    def _claim(self, path: Path) -> None:
+    @staticmethod
+    def _note(path: Path) -> dict | None:
+        try:
+            note = json.loads((path / ".wildward" / "open.json").read_text(encoding="utf8"))
+            return note if int(note["port"]) else None
+        except (OSError, ValueError, KeyError, TypeError):
+            return None
+
+    def _claim(self, path: Path) -> str | None:
+        """Leave this window's note in the folder. Returns the name of another computer whose note was still there."""
+        before = self._note(path) or {}
         try:
             (path / ".wildward").mkdir(exist_ok=True)
-            (path / ".wildward" / "open.json").write_text(json.dumps({"port": self.port}), encoding="utf8")
+            (path / ".wildward" / "open.json").write_text(json.dumps({"port": self.port, "computer": platform.node()}), encoding="utf8")
             self.claimed = path / ".wildward" / "open.json"
         except OSError:
             self.claimed = None
+        other = before.get("computer")
+        return other if other and other != platform.node() else None
 
     def _release(self) -> None:
         if self.claimed:

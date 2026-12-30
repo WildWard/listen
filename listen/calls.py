@@ -19,6 +19,8 @@ SNR_DB = 15                     # ridge points must be this far above the bin's 
 EDGE_DB = 20                    # call edges: where the ridge drops this far below the call's peak
 MIN_MS, MAX_MS = 1.0, 120.0     # shorter fragments are clicks, echoes or noise, not calls
 MAX_RISE_KHZ = 3.0              # bats sweep down; an FM "call" rising more than this is noise
+GLUE_MS = 1.0                   # a call that flickers for a moment is one call, not two
+ECHO_MS, ECHO_DB = 30.0, 3.0    # weaker pieces at the same pitch this soon after a call are its echoes
 
 
 @dataclass
@@ -58,7 +60,9 @@ def _shape(duration_ms: float, bw: float, f: np.ndarray, t_ms: np.ndarray) -> st
     body_bw = body.max() - body.min()
     flat_tol = max(2.0, 0.025 * float(np.median(body)))   # ~2.5% of the tone, e.g. 3 kHz at 120 kHz
     # or most of a long call sits on one frequency: two calls that run into each other have a dip between them
-    on_tone = np.mean(np.abs(f / np.median(f) - 1) <= 0.01) >= 0.6
+    # (a call that starts well above its tone falls into it: that is a sweep with a flat tail, as open-air bats make)
+    tone = float(np.median(f))
+    on_tone = np.mean(np.abs(f / tone - 1) <= 0.01) >= 0.6 and f[: max(1, n // 10)].max() <= tone * 1.03
     if duration_ms >= 2.5 and body_bw <= flat_tol or duration_ms >= 10 and on_tone:
         return "CF-FM" if bw > flat_tol + 3 else "CF"
     end = f[int(n * 0.6):]
@@ -86,17 +90,23 @@ def measure_calls(clip: np.ndarray, real_sr: float | None = None, context: np.nd
     ridge_f = f[db.argmax(axis=0)]
     hot = ridge_db > SNR_DB
     calls = []
-    i, n = 0, len(hot)
+    i, n, glue = 0, len(hot), int(GLUE_MS / 1000 * SR / HOP) + 1
     while i < n:
         if not hot[i]:
             i += 1
             continue
         j = i
-        while j < n and (hot[j] or (j + 1 < n and hot[j + 1])):   # bridge one-frame dropouts
-            j += 1
+        while j < n:                                    # a call goes on over a short dropout if it comes back at the same pitch
+            if hot[j]:
+                j += 1
+                continue
+            back = np.flatnonzero(hot[j: j + glue])
+            if not len(back) or abs(ridge_f[j + back[0]] - ridge_f[j - 1]) > 3.0 and back[0] > 1:
+                break
+            j += int(back[0])
         seg = slice(i, j)
         peak = ridge_db[seg].max()
-        keep = ridge_db[seg] > peak - EDGE_DB
+        keep = hot[seg] & (ridge_db[seg] > peak - EDGE_DB)
         tt, ff = t[seg][keep], ridge_f[seg][keep]
         if len(tt) >= 3:
             dur = (tt[-1] - tt[0]) * 1000 + HOP / SR * 1000
@@ -124,7 +134,22 @@ def measure_calls(clip: np.ndarray, real_sr: float | None = None, context: np.nd
                     slope_khz_ms=round(float(slope), 2), shape=shape,
                     snr_db=round(float(peak), 1)))
         i = j + 1
-    return calls
+    return without_echoes(calls)
+
+
+def without_echoes(calls: list[Call]) -> list[Call]:
+    """In a forest or a flight tent every call is followed by its own echoes, in pieces of a few milliseconds.
+    Counted as calls they make a pass look five times as busy and its calls far too short."""
+    gone = set()
+    for c in sorted(calls, key=lambda c: -c.snr_db):
+        if id(c) in gone:
+            continue
+        end = c.t_start + c.duration_ms / 1000
+        for d in calls:
+            if c.t_start < d.t_start <= end + ECHO_MS / 1000 and d.snr_db < c.snr_db - ECHO_DB \
+                    and abs(d.f_peak_khz - c.f_peak_khz) <= max(4.0, 0.1 * c.f_peak_khz):
+                gone.add(id(d))
+    return [c for c in calls if id(c) not in gone]
 
 
 def dominant(calls: list[Call]) -> list[Call]:
@@ -167,9 +192,9 @@ def sound_type(s: dict) -> dict:
     # a pass needs a few clean calls to say anything; faint low "calls" are usually noise or insects
     if s.get("n_calls", 0) < 3 or (fc < 32 and s.get("snr_db", 99) < 25):
         return {"type": "unclear", "hint": "unclear calls (too few or too faint to measure)"}
-    if sh in ("CF", "CF-FM") and dur >= 15:
+    if sh in ("CF", "CF-FM") and dur >= (15 if fc >= 32 else 30):   # below 32 kHz a flat call is short in open-air bats, long in the few low horseshoe bats
         return {"type": f"long constant tone, about {fc:.0f} kHz", "hint": "typical of horseshoe bats (Rhinolophus)"}
-    if sh in ("CF", "CF-FM"):
+    if sh in ("CF", "CF-FM") and fc >= 32:
         return {"type": f"short constant tone, about {fc:.0f} kHz", "hint": "typical of leaf-nosed bats (Hipposideros and relatives)"}
     if sh == "FM" and dur <= 3.5 and bw >= 25 and fs >= 110:
         return {"type": f"very short, steep sweep from about {fs:.0f} kHz", "hint": "typical of woolly bats (Kerivoula) or tube-nosed bats (Murina)"}
