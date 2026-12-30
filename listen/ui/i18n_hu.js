@@ -2,6 +2,9 @@
 // Első változat, a szakszavak Görföl Tamás levelének szóhasználatát követik (referencia hangok, határozás,
 // nyílt / zárt tér). Javításokat szívesen fogadunk: wildward.org@gmail.com
 EXTRA.hu = {
+  "No clear call": "Nincs tiszta hívás",
+  "Insects, rain or a bat far away?": "Rovar, eső vagy egy távoli denevér?",
+  "If you can hear a bat, these are only guesses:": "Ha denevért hallasz, ezek csak tippek:",
   "As before (a new survey: real time)": "Mint eddig (új felmérésnél: valós idejű)",
   "{0} files not read": "{0} fájl kimaradt",
   "Files that were not read": "Kimaradt fájlok",

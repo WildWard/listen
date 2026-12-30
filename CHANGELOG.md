@@ -26,6 +26,7 @@
 - A new look, and optional second opinion from BSG-BAT for European bats.
 
 **Fixed**
+- A pass without a clean call (insects, rain, a bat far away) no longer gets a species suggestion. Until 0.5 it could say "85%" to a strip of hiss. The best guesses are still there as small buttons.
 - Dates: the day a file was copied is no longer exported as the day a bat was recorded. In `activity.csv` such nights are called "unknown".
 - One detector used at two places counts as two sites when the recordings are in two sub-folders.
 - `occurrences.csv` only takes labels written like a scientific name. In `passes.csv`, `cluster` is now `group` and has the number you see on the screen.

@@ -516,8 +516,8 @@ function renderQuick() {
         ${p.label ? `<div class="done-tag">✓ ${t("Labelled as")} ${labelText(p.label)}</div>` : ""}
         <button class="playbig" data-qplay="1" aria-label="${t("Play, slowed down 10x")}" title="${t("Play, slowed down 10x")} (Space)" aria-keyshortcuts="Space">▶</button>
         <div class="verdict">
-            <p class="eyebrow">${pr ? (pr.genus ? t("Listen suggests the genus") : t("Listen suggests")) : p.label ? t("Already labelled") : t("No suggestion yet")}</p>
-            ${pr ? `<p class="name ${isName(pr.label) ? "" : "plain"}">${esc(tr(pr.label))}${pr.genus ? " sp." : ""}</p>` : `<p class="name plain">${p.label ? t("Press S to keep it, or pick a new label.") : known < 2 ? t("Label two species and Listen starts suggesting.") : t("Type the species.")}</p>`}
+            <p class="eyebrow">${pr ? (pr.genus ? t("Listen suggests the genus") : t("Listen suggests")) : p.label ? t("Already labelled") : alts.length ? t("No clear call") : t("No suggestion yet")}</p>
+            ${pr ? `<p class="name ${isName(pr.label) ? "" : "plain"}">${esc(tr(pr.label))}${pr.genus ? " sp." : ""}</p>` : `<p class="name plain">${p.label ? t("Press S to keep it, or pick a new label.") : known < 2 ? t("Label two species and Listen starts suggesting.") : alts.length ? t("Insects, rain or a bat far away?") : t("Type the species.")}</p>${!p.label && alts.length ? `<p class="sub">${t("If you can hear a bat, these are only guesses:")}</p>` : ""}`}
             ${pr && pr.conf != null ? `<div class="level"><span class="bar"><i style="width:${pct99(pr.conf)}%"></i></span>${pct99(pr.conf)}%${pr.conf < 0.7 ? " · " + t("(unsure)") : ""}</div>` : pr ? `<p class="sub">${t("closest of the {0} species it knows: {1}", known, esc(pr.label))}</p>` : ""}
             ${pr && pr.genus ? `<p class="sub">${t("Best species guess: {0} ({1}%)", `<i class="tx">${esc(p.suggestion)}</i>`, Math.round(p.confidence * 100))}</p>` : ""}
             ${secondLine(p, p.label || (pr && pr.label))}

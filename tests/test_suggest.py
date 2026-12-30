@@ -53,6 +53,16 @@ LIB = library({
 })
 
 
+def test_a_pass_without_a_clean_call_gets_no_suggestion():
+    s = survey_with([(CENTRES["a"] + 0.05 * RNG.standard_normal(DIM), 108.5, True)] * 2, LIB)
+    clear = s.passes[0]["confidence"]
+    s.passes[1]["measures"], s.passes[1]["sound"] = {}, {"type": "unclear", "hint": "unclear"}
+    s.suggest()
+    a, b = s.passes
+    assert a["confidence"] == clear > 0.7 and not b["suggestion"] and not b["confidence"] and not b["genus"]
+    assert b["top"][0][0] == "Rhinolophus hipposideros"      # still there as a guess
+
+
 def test_normal_pass_is_untouched():
     s = survey_with([(CENTRES["a"] + 0.05 * RNG.standard_normal(DIM), 108.5, True)], LIB)
     p = s.passes[0]

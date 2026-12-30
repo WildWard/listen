@@ -675,6 +675,11 @@ class Survey:
             n["suggestion"], n["confidence"] = str(clf.classes_[k]), round(calibrated(float(pr[k]), "species"), 3)
             # runners-up for one-key review: the right answer is often second when the top guess is wrong
             n["top"] = [[str(clf.classes_[j]), round(calibrated(float(pr[j]), "species"), 3)] for j in pr.argsort()[::-1][:3]]
+            # No clean call in it: insects, rain and far-away bats end up here, and the model can still sound certain.
+            # Then there is no suggestion; the best guesses stay in "top" for whoever knows better.
+            if names.is_taxon(n["suggestion"]) and ((p.get("measures") or {}).get("f_char_khz") is None or (p.get("sound") or {}).get("type") == "unclear"):
+                new.append(nothing | {"top": n["top"]})
+                continue
             # when the species is uncertain but the genus isn't, say the genus: at new sites this was
             # right 94% of the time vs 80% for confident species calls (batlab accuracy_eval)
             gp = np.array([pr[genus_of == g].sum() for g in genera])
