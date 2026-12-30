@@ -1,8 +1,9 @@
 # WildWard Listen installer for Windows. Run it by double-clicking "Install WildWard Listen.bat".
 #
-# Everything goes into this folder: a private Python (via uv), the app's packages, and nothing
-# system-wide, so no admin rights are needed and deleting the folder removes it all.
-# Needs internet once (about 1 GB in total, including the Perch 2.0 model). After that it works offline.
+# A private Python (via uv) and the app's packages go into this folder. The Perch 2.0 sound model (about 400 MB)
+# goes to .cache\kagglehub in the user folder, and a shortcut to the desktop. Nothing is installed system-wide, so
+# no admin rights are needed. The README says what to delete to remove it all.
+# Needs internet once (about 1 GB in total, including the model). After that it works offline.
 
 param([switch]$NoShortcut)   # -NoShortcut: skip the desktop shortcut (used for testing)
 

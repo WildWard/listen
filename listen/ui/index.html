@@ -666,7 +666,7 @@ function groupAim(c) {
 
 function selfCheckHtml() {
   const s = survey.self_check;
-  const base = t("Confidence comes from tests on library recordings at sites the model had never heard. On a separate set of 48 library recordings it ran high: shown 80% was right about 60% of the time. Always listen before confirming.");
+  const base = t("Confidence comes from tests on library recordings, many of them made close to places the model had learned from. At a new place it is probably too high. On another set of 48 library recordings, answers shown at 80% were right about 60% of the time. Always listen before confirming.");
   if (!s || s.n < 10) return `<p class="hint">${base}</p>`;
   const pct = (a, b) => Math.round(100 * a / b);
   return `<p class="hint selfcheck">${t("Checked against your labels in this survey: Listen's suggestion was right for {0} of {1} passes ({2}%), and the genus for {3}%.", s.right, s.n, pct(s.right, s.n), pct(s.genus_right, s.n))}${s.n_sure >= 5 ? " " + t("When it was 70%+ sure: {0}% right.", pct(s.right_sure, s.n_sure)) : ""}</p>`;

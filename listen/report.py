@@ -171,15 +171,15 @@ h1{{margin:0 0 4px}}table{{border-collapse:collapse;width:100%;margin:16px 0}}td
 .note{{color:#56645c;font-size:13px}}</style></head><body>
 <h1>Bat survey report</h1>
 <p class="note">{html.escape(str(survey.folder))} · generated {datetime.now():%Y-%m-%d %H:%M} with WildWard Listen</p>
-<p><b>{len(survey.bat_passes()) - guessed_noise}</b> bat passes in <b>{files}</b> recordings. <b>{sum(reviewed.values())}</b> reviewed by an expert,
+<p><b>{len(survey.bat_passes()) - guessed_noise}</b> bat passes in <b>{files}</b> recordings. <b>{sum(reviewed.values())}</b> reviewed by a person,
 <b>{sum(suggested.values())}</b> suggested by the model and not yet reviewed, <b>{unknown}</b> unidentified.{f" Another {noise} were marked as not a bat." if noise else ""}{f" {guessed_noise} more are probably not bats and nobody has checked them yet." if guessed_noise else ""}</p>
 {cond_note}
 {odd_note}
 {wind_note}
 <table><tr><th>Species</th><th>Reviewed passes</th><th>Suggested, unreviewed</th></tr>{table}</table>
 {activity}
-<p class="note">Suggestions come from a classifier trained on this survey's own reviewed passes. Treat unreviewed
-suggestions as leads, not identifications.</p>{skipped}</body></html>"""
+<p class="note">Suggestions come from a classifier trained on the reviewed passes of this survey and on the reference library,
+if one was used. Treat unreviewed suggestions as leads, not identifications.</p>{skipped}</body></html>"""
     path = survey.results / "report.html"
     path.write_text(text, encoding="utf8")
     return path
@@ -193,7 +193,7 @@ DWC_FIELDS = ["occurrenceID", "basisOfRecord", "eventDate", "scientificName", "t
 
 def darwin_core(survey: Survey) -> tuple[Path, int]:
     """occurrences.csv in Darwin Core, the standard GBIF and most biodiversity databases import.
-    One row per expert-reviewed pass with a species or genus name. Model suggestions are left out on
+    One row per pass a person has reviewed, if the label is a species or genus name. Model suggestions are left out on
     purpose: databases should only receive identifications a person has checked."""
     rows = []
     for p in survey.passes:
@@ -219,7 +219,7 @@ def darwin_core(survey: Survey) -> tuple[Path, int]:
                 "acoustic recording, " + ctx["method"] if ctx.get("method") else "passive acoustic monitoring",
                 meta.get("device"), f"microphone {ctx['height_m']} m above ground" if ctx.get("height_m") is not None else None) if x),
             "habitat": "; ".join(x for x in (ctx.get("habitat"), ctx.get("note")) if x),
-            "identificationVerificationStatus": "verified by expert",
+            "identificationVerificationStatus": "reviewed by the user of WildWard Listen",
             "identificationRemarks": "identified from echolocation calls; reviewed in WildWard Listen",
             "associatedMedia": p["file"],
             "occurrenceRemarks": "call " + ", ".join(parts) + (f", shape {m['shape']}" if m.get("shape") else "") if parts else "",

@@ -12,7 +12,7 @@
 **Measurements corrected.** If you measured calls with an older version, scan again:
 - 192 kHz recordings: frequencies could be read from a mirror image above 96 kHz.
 - Bats that call most of the time (horseshoe bats close to the microphone) lost their constant tone.
-- Bats with a constant tone: the characteristic frequency is now that tone. Before, it could come from the sweep after it. Horseshoe bats whose call rises into its tone are no longer taken for vesper bats (constant tone recognised in 316 of 336 library recordings, 286 before).
+- Bats with a constant tone: the characteristic frequency is now that tone. Before, it could come from the sweep after it. Horseshoe bats whose call rises into its tone are no longer taken for vesper bats (constant tone recognised in 316 of 336 library recordings, 248 in version 0.5; horseshoe bats 157 of 160, 92 before).
 
 **New**
 - FLAC files, all channels of a recording, whole-night files. Files that could not be read are listed, with the reason, in the app and in the report.
@@ -33,7 +33,7 @@
 - Other web pages can no longer send commands to the running app.
 - An export with one file open in Excel writes the others and says which one to close.
 
-**Corrected in the texts.** The app and this page said that confidence ran high "on a real survey night". That night was a set of 48 library recordings with night-time file names. Listen had not been tested on a real night at that point.
+**Corrected in the texts.** The app and this page said that confidence ran high "on a real survey night". That night was a set of 48 library recordings with night-time file names. Listen had not been tested on a real night at that point. The app now also says that a shown confidence is probably too high at a new place. The report and `occurrences.csv` called every label checked by an expert. Listen cannot know who uses it, so they now say "reviewed by a person" and "reviewed by the user of WildWard Listen".
 
 ## 0.5.0 (November 2026)
 GUANO copies, Whombat export, frequency check, species list for Hungary.

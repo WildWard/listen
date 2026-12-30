@@ -4,16 +4,17 @@
 
 ![Quick review in WildWard Listen: a spectrogram of bat calls, the suggested species below it, and one button to confirm](docs/quick-review.jpg)
 
-*Quick review of a horseshoe bat, Rhinolophus affinis. Recording by Neil M. Furey (ChiroVox A005152), CC BY 4.0.*
+*Quick review of a horseshoe bat from southern Vietnam. The suggestion, Rhinolophus affinis, is right: in the five recordings from there that we measured, it calls at 81 to 82 kHz. The library of this demo holds it only from Malaysia, at about 73 kHz (the marks on the right). Recording by Neil M. Furey (ChiroVox A005152), CC BY 4.0.*
 
 Point it at a folder of recordings. It finds the bat passes, measures every call, puts passes that sound alike together and suggests a species. **You decide.** Every answer teaches it, on your computer and nowhere else.
 
-**What it is not:** a ready-made identifier. Listen comes without a species model. It knows no species until you give it a folder of identified calls or start naming passes yourself, usually two species are enough for the first suggestions. Why there is no ready-made model for Southeast Asia is explained [below](#why-no-ready-made-species-model).
+**What it is not:** a ready-made identifier. Listen comes without a species model and knows no species at first. You teach it, see [your first survey](#your-first-survey). Why there is no ready-made model for Southeast Asia is explained [below](#why-no-ready-made-species-model).
 
 ## What it does
 
 **Find and measure**
-- Reads WAV and FLAC, real time (192 kHz and up) or time-expanded, one or more microphones, short triggered files or whole nights.
+- Reads WAV and FLAC, real time (192 kHz and up) or time-expanded, one or more microphones, short triggered files or whole nights. Zero-crossing files and the compressed formats of detector makers are not read.
+- Tried with files from Pettersson D500X, D1000X, M500 and M500-384, Echo Meter EM3+ and Echo Meter Touch 2 Pro. AudioMoth and other full-spectrum detectors should work too, but we have not had an AudioMoth file to try with this version.
 - Measures every call the way ecologists do: start, end, peak and characteristic frequency, duration, bandwidth, slope, shape (CF, CF-FM, FM, QCF).
 - Says the sound type before you label anything, for example "short constant tone, about 118 kHz, typical of leaf-nosed bats". A starting point, never an identification.
 
@@ -22,7 +23,7 @@ Point it at a folder of recordings. It finds the bat passes, measures every call
 - Group review: label many similar passes at once.
 - When it is not sure of the species but is of the genus, it says the genus.
 - It checks itself: after ten labels it shows how often its suggestions matched yours in this survey.
-- Notes when something is odd: a constant tone at a frequency none of your species use, a suggestion that does not fit the measured frequency, or a species that is not on the list for the region (Hungary so far).
+- Notes when something is odd: a constant tone at a frequency none of your species use, a suggestion that does not fit the measured frequency, or a species that is not on the list for your region. The only list so far is a first draft for Hungary. If you can check one for your country, please send it.
 
 **Keep your work safe**
 - Every label is saved at once, with the copy before it kept.
@@ -32,8 +33,8 @@ Point it at a folder of recordings. It finds the bat passes, measures every call
 
 **Take away**, all in a folder called `WildWard results` next to your recordings
 - `report.html`: the survey on one page.
-- `activity.csv`: passes per site, night and species, next to the hours recorded, including nights without bats.
-- `passes.csv` and `calls.csv`: every pass and every measured call.
+- `activity.csv`: passes per site, night and species, next to the minutes recorded, including nights without bats.
+- `passes.csv` and `calls.csv`: every pass, and the first 60 measured calls of each.
 - `occurrences.csv`: Darwin Core, the format GBIF uses. Only passes a person has identified. Check it before you publish it.
 - Two files for [Whombat](https://mbsantiago.github.io/whombat/). They load in the `soundevent` library it is built on; not yet tried in Whombat itself.
 - If you want: copies of the identified recordings with the species written inside as [GUANO](https://github.com/riggsd/guano-spec) metadata.
@@ -41,12 +42,12 @@ Point it at a folder of recordings. It finds the bat passes, measures every call
 ## Install on Windows
 
 1. On the [GitHub page](https://github.com/WildWard/listen), click **Code → Download ZIP** and unzip it somewhere permanent that is not synced to the cloud, for example `C:\WildWard Listen`.
-2. Double-click **`Install WildWard Listen.bat`**. It sets up its own Python and the sound model inside that folder and tries everything out on a test recording at the end. No admin rights. It needs internet once (about 1 GB) and 5 to 15 minutes.
+2. Double-click **`Install WildWard Listen.bat`**. It sets up its own Python inside that folder, puts the sound model into your user folder and tries everything out on a test recording at the end. No admin rights. It needs internet once (about 1 GB) and 5 to 15 minutes.
 3. Double-click **WildWard Listen** on your desktop. From then on it works without internet.
 
 Windows may warn that it does not know the publisher, because the app is not signed. If your computer runs *Smart App Control*, it can block the installation completely.
 
-To remove it, delete the folder, the desktop shortcut, and `.cache\kagglehub\models\google\bird-vocalization-classifier` in your user folder (the sound model, about 400 MB).
+To remove it, delete the folder, the desktop shortcut, and in your user folder `.cache\kagglehub\models\google\bird-vocalization-classifier` (the sound model, about 400 MB) and whatever starts with `.wildward-listen` (a small log).
 
 **Mac** (M1 or newer): right-click `install-mac.command`, choose **Open**, then start `WildWard Listen.command`. Nobody has tried this on a real Mac yet.
 
@@ -60,32 +61,37 @@ python -m venv .venv
 
 `python -m listen.selftest` checks the installation, `python run.py --help` lists the options, `python tests/test_scan.py` runs the main tests.
 
+## Your first survey
+
+**The scan** takes roughly a second for every pass it finds on our laptop (an Intel i7 of 2023, nothing else running), so about an hour for an evening with 3,000 passes. Older laptops need longer. You can stop it and go on later.
+
+**The first suggestions** come once Listen knows two species. Name passes of two species yourself, or click *Reference library* and give it a folder of calls you have identified. It shows percentages once it knows five species.
+
+A **reference library** is a folder with one sub-folder per species, named as the species should appear: `My calls\Hipposideros larvatus\*.wav`. If a species' files are time-expanded, put a text file `te.txt` with `10` or `16` in its folder.
+
 ## How well does it work?
 
-All of this comes from library recordings: short, clean and identified. Expect less on a real night.
+The table comes from library recordings: short, clean and identified, nearly all of caught bats. Expect less on a real night.
 
 | Test | Result |
 |---|---|
 | Places it knows (47 species, at most 15 recordings each) | **82%** right species, 92% right genus |
-| New places, 5 km or more from every place it learned from | **45%** right species, **81%** right genus. Guessing would give 2% |
-| Free-flying bats, trained on calls recorded mostly in the hand (28 recordings) | **4%** right species. Build your library from the way you survey |
+| New places, 5 km or more from every place it learned from (38 of those species could be tested) | **45%** right species, **81%** right genus. Guessing would give 2% for the species, always naming the commonest genus 31% |
+| Bats flying free (28 recordings), after training mostly on caught bats: in flight tents, on release, in the hand | **4%** right species. Build your library from the way you survey |
 | Horseshoe, leaf-nosed and trident bats whose constant tone is recognised | **316 of 336** recordings (horseshoe bats 157 of 160); 1 of 236 other bats is taken for one. The rule was made on these same recordings |
 
-<!-- test17 -->
-How these were measured, and what failed: [batlab](https://github.com/WildWard/batlab), the public log of all tests.
+**First real evenings:** 45 hours from three oil palm plantation sites in Jambi, Sumatra, recorded by Kevin Darras and colleagues ([2021](https://doi.org/10.1002/ece3.8356), CC BY): {T17}
+
+How these were measured, and what failed: [batlab](https://github.com/WildWard/batlab), the public log of our tests. Only the constant tones are not in it yet. They are our own count on the 572 library recordings under 12 MB; a recording counts when at least half of its passes show the tone.
 
 **Known limits**
 - It cannot tell that a bat is missing from your library, except sometimes by its frequency. It then names the closest species it knows.
-- A shown confidence is not a guarantee. On a separate set of 48 library recordings, "80% sure" was right about 60% of the time.
+- A shown confidence is not a guarantee. On another set of 48 library recordings, most of them from places the library already held, "80% sure" was right about 60% of the time.
 - Two bats in the same pass get one label. Passes longer than 5 seconds are cut at their longest pause.
-- Zero-crossing files and compressed formats of detector makers are not read.
-- Scanning takes about as long as listening to the bats: on a normal laptop roughly a second for every pass.
 
 ## Why no ready-made species model
 
-The best public library of Southeast Asian bat calls is [ChiroVox](https://www.chirovox.org). Most of its recordings may not be passed on in changed form or used commercially (CC BY-NC-ND), so we will not hand out a model trained on them unless the people who made the recordings agree. If you hold recordings and would like to help build one that everybody may use, please write to us.
-
-A **reference library** is a folder with one sub-folder per species, named as the species should appear: `My calls\Hipposideros larvatus\*.wav`. If a species' files are time-expanded, put a text file `te.txt` with `10` or `16` in its folder.
+The largest open library of bat calls we know, also for Southeast Asia, is [ChiroVox](https://www.chirovox.org). Most of its recordings may not be passed on in changed form or used commercially (CC BY-NC-ND), so we will not hand out a model trained on them unless the people who made the recordings agree. If you hold recordings and would like to help build one that everybody may use, please write to us.
 
 For **Europe** there is a free classifier, [BSG-BAT](https://doi.org/10.5281/zenodo.15495676) from the University of Helsinki (CC BY 4.0). If you download it and install PyTorch into Listen's environment, Listen can show its answer next to yours. It never changes a suggestion or a label.
 
