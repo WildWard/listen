@@ -197,7 +197,7 @@ class Survey:
 
     def big_spectrogram(self, pid: int) -> Path:
         """A large, sharp spectrogram for the one-at-a-time review screen, drawn on first request and cached."""
-        out = self.media / f"{pid}_big.png"
+        out = self.media / f"{pid}_big3.png"
         if not out.exists():
             p = self.passes[pid]
             x = detect.load(self.folder / p["file"], self.time_expansion)

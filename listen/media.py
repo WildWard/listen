@@ -8,8 +8,8 @@ from scipy import signal
 
 from .detect import SR
 
-# magma-like ramp: night (the app's background ink) -> violet -> magenta -> amber -> pale
-_STOPS = np.array([[9, 13, 22], [59, 15, 112], [181, 54, 122], [233, 160, 75], [252, 239, 180]], np.float32)
+# ramp: night (the app's background) -> deep teal -> moss -> amber -> pale; brightness rises all the way
+_STOPS = np.array([[8, 15, 12], [14, 38, 34], [92, 80, 50], [242, 152, 68], [255, 241, 208]], np.float32)
 
 
 def _colour(v: np.ndarray) -> np.ndarray:
@@ -26,7 +26,8 @@ def spectrogram_png(clip: np.ndarray, path: Path, width: int = 360, height: int 
     db = 20 * np.log10(np.abs(S[keep]) + 1e-9)
     # show the top 40 dB, brightest calls near white; noise floor stays dark
     hi = np.percentile(db, 99.9)
-    level = np.clip((db - (hi - 40)) / 40, 0, 1) ** 0.8
+    low = max(hi - 40, float(np.median(db)) - 2)   # in a noisy recording the noise stays dark and the calls still stand out
+    level = np.clip((db - low) / max(hi - low, 12), 0, 1) ** 0.9
     img = _colour(level)[::-1]  # high frequencies on top
     Image.fromarray(img).resize((width, height), Image.BILINEAR).save(path, optimize=True)
 

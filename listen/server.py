@@ -128,6 +128,11 @@ def make_handler(app: App):
                 f = UI.parent / self.path[1:]
                 if f.is_file():
                     return self._send(f.read_bytes(), "text/javascript; charset=utf-8")
+            if re.fullmatch(r"/(fonts/[a-z-]+\.(woff2|css)|logo\.png)", self.path):   # local look, no internet needed
+                f = UI.parent / self.path[1:]
+                if f.is_file():
+                    kind = {".woff2": "font/woff2", ".css": "text/css; charset=utf-8", ".png": "image/png"}[f.suffix]
+                    return self._send(f.read_bytes(), kind)
             if self.path == "/api/status":
                 return self._json(app.status())
             if self.path == "/api/survey":

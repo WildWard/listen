@@ -4,170 +4,179 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>WildWard Listen</title>
+<link rel="stylesheet" href="/fonts/fonts.css">
 <style>
-/* Offline tool: system fonts only, nothing loaded from the internet.
-   Palette "dusk survey": night ink, moonlight text, the amber of call energy in a spectrogram. */
+/* Offline tool: fonts are local files, nothing is loaded from the internet.
+   Colours: a bat call drawn as light. Forest-night greens, and one warm colour that always means "the call" or "do this next". */
 :root {
-  --ink: #0c111d; --panel: #141b2b; --raise: #1a2337; --well: #090d16; --rule: #253047;
-  --moon: #ebe8e1; --mist: #8e98ae; --amber: #f0b44c; --sage: #79c2a0; --flag: #e7735e;
-  --display: "Bahnschrift", "DIN Alternate", "DIN Next", "Roboto Condensed", system-ui, sans-serif;
-  --body: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
-  --mono: "Cascadia Mono", "SF Mono", ui-monospace, Consolas, monospace;
-  --taxon: Georgia, "Times New Roman", serif;
+  --ink: #0c1512; --panel: #13201b; --raise: #1c2e27; --well: #080f0c; --rule: #263d34;
+  --moon: #eef2e9; --mist: #9aafa3; --amber: #f2a24e; --sage: #8fce9d; --flag: #f2866f;
+  --display: "Familjen Grotesk", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --body: "Figtree", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --mono: "Figtree", "Segoe UI", system-ui, sans-serif;   /* measurements: same face, tabular figures */
+  --taxon: "Newsreader", Georgia, "Times New Roman", serif;
 }
 * { box-sizing: border-box; }
 html { color-scheme: dark; }
-body { margin: 0; background: var(--ink); color: var(--moon); font: 15px/1.5 var(--body); -webkit-font-smoothing: antialiased; }
+body { margin: 0; background: var(--ink); color: var(--moon); font: 15px/1.5 var(--body); font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
 button, input, select { font: inherit; color: inherit; }
 :focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
-code { font: .9em var(--mono); color: var(--moon); }
-i.tx, .tx { font-family: var(--taxon); font-style: italic; }
+code { font: .95em var(--mono); color: var(--moon); }
+i.tx, .tx { font-family: var(--taxon); font-style: italic; font-size: 1.08em; }
 
 /* ---- header ---- */
-header { position: sticky; top: 0; z-index: 5; background: rgba(12,17,29,.94); backdrop-filter: blur(8px); border-bottom: 1px solid var(--rule); }
-.hrow { max-width: 1440px; margin: 0 auto; padding: 12px 24px; display: flex; gap: 22px; align-items: center; flex-wrap: wrap; }
-.brand { font: 600 13px/1 var(--display); letter-spacing: .22em; text-transform: uppercase; color: var(--mist); white-space: nowrap; }
-.brand b { color: var(--moon); font-weight: 700; }
-.brand::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--amber); margin-right: 10px; vertical-align: 1px; box-shadow: 0 0 10px var(--amber); }
-.survey-name { min-width: 0; flex: 1 1 200px; }
-.survey-name strong { display: block; font: 600 17px/1.2 var(--display); letter-spacing: .02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.survey-name span { display: block; font: 11px/1.4 var(--mono); color: var(--mist); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.stats { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
-.stats[hidden] { display: none; }
-.meter { display: grid; gap: 5px; min-width: 150px; }
-.meter small { font: 12px var(--mono); color: var(--mist); }
+header { position: sticky; top: 0; z-index: 5; background: var(--ink); border-bottom: 1px solid var(--rule); }
+.hrow { padding: 10px 28px 6px; display: flex; gap: 26px; align-items: center; flex-wrap: wrap; }
+.brand { display: flex; align-items: center; gap: 10px; font: 600 18px/1 var(--display); letter-spacing: -.01em; white-space: nowrap; }
+.brand img { width: 26px; height: auto; }
+.brand b { font-weight: 600; }
+.brand span { color: var(--amber); }
+.survey-name { min-width: 0; flex: 1 1 180px; padding-left: 26px; border-left: 1px solid var(--rule); }
+.survey-name:empty { visibility: hidden; }
+.survey-name strong { display: block; font: 600 15px/1.25 var(--body); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.survey-name span { display: block; font-size: 12px; line-height: 1.35; color: var(--mist); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stats { display: flex; gap: 20px; align-items: center; flex-wrap: wrap; }
+.stats[hidden], .tools[hidden] { display: none; }
+.meter { display: grid; gap: 6px; min-width: 190px; }
+.meter small { font-size: 13px; line-height: 1; color: var(--mist); }
 .meter small b { color: var(--moon); font-weight: 600; }
-.bar { height: 4px; background: var(--rule); border-radius: 4px; overflow: hidden; }
-.bar i { display: block; height: 100%; background: var(--sage); transition: width .3s; }
-.lang { background: var(--panel); border: 1px solid var(--rule); border-radius: 8px; padding: 6px 8px; font-size: .85rem; }
-nav.tabs { max-width: 1440px; margin: 0 auto; padding: 0 24px; display: flex; gap: 2px; overflow-x: auto; }
-nav.tabs button { background: none; border: 0; border-bottom: 2px solid transparent; color: var(--mist); padding: 10px 14px 9px; cursor: pointer; white-space: nowrap; font: 500 14px var(--display); letter-spacing: .03em; }
+.bar { display: block; height: 6px; background: var(--raise); border-radius: 6px; overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--sage); border-radius: 6px; transition: width .3s; }
+.lang { background: transparent; border: 1px solid var(--rule); border-radius: 8px; padding: 7px 8px; font-size: 14px; }
+.lang option, select option { background: var(--panel); color: var(--moon); }
+.tabrow { display: flex; justify-content: space-between; gap: 20px; padding: 0 28px; flex-wrap: wrap; }
+nav.tabs { display: flex; gap: 26px; overflow-x: auto; }
+nav.tabs button { background: none; border: 0; border-bottom: 3px solid transparent; color: var(--mist); padding: 9px 0 9px; cursor: pointer; white-space: nowrap; font: 500 15px var(--body); }
 nav.tabs button:hover { color: var(--moon); }
 nav.tabs button[aria-pressed="true"] { color: var(--moon); border-bottom-color: var(--amber); }
-nav.tabs button .n { font: 11px var(--mono); color: var(--mist); margin-left: 6px; }
+nav.tabs button .n { font-size: 13px; color: var(--mist); margin-left: 6px; }
+.tools { display: flex; gap: 22px; align-items: center; }
+.tools button { background: none; border: 0; padding: 9px 0; color: var(--mist); font-size: 14px; cursor: pointer; }
+.tools button:hover { color: var(--moon); text-decoration: underline; text-underline-offset: 4px; }
 
 /* ---- buttons ---- */
-.btn { background: var(--amber); color: #1a1406; border: 0; border-radius: 8px; padding: 8px 14px; font-weight: 650; cursor: pointer; display: inline-flex; gap: 8px; align-items: center; }
-.btn:hover { filter: brightness(1.08); }
-.btn.ghost { background: transparent; color: var(--moon); border: 1px solid var(--rule); }
-.btn.ghost:hover { border-color: var(--mist); filter: none; }
-.btn:disabled { opacity: .45; cursor: default; }
-kbd { font: 600 11px/1 var(--mono); padding: 3px 6px; border-radius: 5px; border: 1px solid currentColor; opacity: .7; }
+.btn { background: var(--amber); color: #21130a; border: 0; border-radius: 10px; padding: 10px 18px; font-weight: 600; cursor: pointer; display: inline-flex; gap: 10px; align-items: center; justify-content: center; }
+.btn:hover { background: #ffb567; }
+.btn.ghost { background: var(--raise); color: var(--moon); }
+.btn.ghost:hover { background: #264037; }
+.btn:disabled { opacity: .4; cursor: default; }
+kbd { font: 600 11px/1 var(--body); padding: 4px 6px; border-radius: 5px; background: rgba(255,255,255,.1); color: inherit; }
+.btn:not(.ghost) kbd { background: rgba(33,19,10,.16); }
 
-main { padding: 24px 24px 80px; max-width: 1440px; margin: 0 auto; }
-.hint { color: var(--mist); margin: 0 0 18px; max-width: 78ch; }
+main { padding: 22px 28px 60px; max-width: 1720px; margin: 0 auto; }
+.hint { color: var(--mist); margin: 0 0 18px; max-width: 72ch; }
 .empty { color: var(--mist); padding: 48px 0; text-align: center; }
-.panel { background: var(--panel); border: 1px solid var(--rule); border-radius: 12px; padding: 20px; margin-bottom: 16px; }
-.panel h2, .start h2 { margin: 0 0 6px; font: 600 1.15rem var(--display); letter-spacing: .02em; }
-.eyebrow { font: 600 11px var(--display); letter-spacing: .16em; text-transform: uppercase; color: var(--mist); margin: 0 0 8px; }
+.panel { background: var(--panel); border-radius: 14px; padding: 24px; margin-bottom: 16px; }
+.panel h2 { margin: 0 0 6px; font: 600 1.35rem/1.2 var(--display); letter-spacing: -.01em; }
+.eyebrow { font: 500 13px/1.3 var(--body); color: var(--mist); margin: 0 0 6px; }
 
-/* ---- start / reference / scanning ---- */
-.start { max-width: 640px; margin: 48px auto; background: var(--panel); border: 1px solid var(--rule); border-radius: 14px; padding: 28px; }
-.start h2 { font-size: 1.5rem; }
-.start label { display: block; color: var(--mist); margin: 16px 0 6px; font-size: .92rem; }
-.start label.check { display: flex; gap: 8px; align-items: center; color: var(--moon); }
-.field, .start input[type=text], .start select { width: 100%; background: var(--well); border: 1px solid var(--rule); border-radius: 8px; padding: 10px 12px; }
+/* ---- start / reference / scanning: a real call runs across the top ---- */
+.start { max-width: 680px; margin: 0 auto; padding: 8px 0 40px; }
+.start h2 { margin: 0 0 12px; font: 600 2.3rem/1.08 var(--display); letter-spacing: -.025em; }
+.start label { display: block; color: var(--moon); font-weight: 500; margin: 20px 0 7px; }
+.start label.check { display: flex; gap: 9px; align-items: center; font-weight: 400; color: var(--mist); }
+.start input[type=checkbox] { accent-color: var(--amber); width: 16px; height: 16px; }
+.field, .start input[type=text], .start select, table.sum select { background: var(--well); border: 1px solid var(--rule); border-radius: 10px; padding: 11px 13px; }
+.field, .start input[type=text], .start select { width: 100%; }
+.field::placeholder, .start input::placeholder { color: #72877c; }
 .pickrow { display: flex; gap: 8px; align-items: center; }
 .pickrow input { flex: 1; min-width: 0; }
-.log { font: 12px/1.7 var(--mono); color: var(--mist); background: var(--well); border-radius: 8px; padding: 12px 14px; margin-top: 16px; white-space: pre-wrap; min-height: 3em; }
+.start #go { padding: 14px 26px; font-size: 16px; }
+.log { font-size: 13px; line-height: 1.75; color: var(--mist); background: var(--well); border-radius: 10px; padding: 14px 16px; margin-top: 16px; white-space: pre-wrap; min-height: 3em; }
 body.dropping main { outline: 2px dashed var(--amber); outline-offset: -12px; border-radius: 18px; }
 
-/* ---- quick review ---- */
-.qr { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; align-items: start; }
-.qmeta { display: flex; flex-wrap: wrap; gap: 6px 16px; font: 12px var(--mono); color: var(--mist); margin-bottom: 10px; }
-.qmeta b { color: var(--moon); font-weight: 600; }
-.scope { display: grid; grid-template-columns: 40px minmax(0, 1fr) 170px; background: var(--well); border: 1px solid var(--rule); border-radius: 12px; padding: 14px 0 22px; }
-.axis, .rail { position: relative; font: 11px var(--mono); color: var(--mist); }
-.axis span { position: absolute; right: 6px; transform: translateY(-50%); }
-.screen { position: relative; aspect-ratio: 1200 / 540; background: #090d16; border-left: 1px solid var(--rule); border-right: 1px solid var(--rule); }
+/* ---- quick review: the call takes the screen, the decision sits right under it ---- */
+.qmeta { display: flex; flex-wrap: wrap; gap: 4px 22px; align-items: baseline; color: var(--mist); font-size: 14px; margin-bottom: 12px; }
+.qmeta .facts { display: flex; flex-wrap: wrap; gap: 4px 22px; margin-right: auto; color: var(--moon); }
+.qmeta .facts b { font: 600 1.25rem/1 var(--display); margin-right: 4px; }
+.scope { display: grid; grid-template-columns: 44px minmax(0, 1fr) 190px; background: var(--well); border-radius: 14px; padding: 16px 0 28px; }
+.axis, .rail { position: relative; font-size: 12px; color: var(--mist); }
+.axis span { position: absolute; right: 9px; transform: translateY(-50%); }
+.screen { position: relative; height: clamp(250px, calc(100vh - 452px), 640px); background: #080f0c; }
 .screen img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: pointer; }
-.screen .grid-line { position: absolute; left: 0; right: 0; border-top: 1px solid rgba(142,152,174,.12); pointer-events: none; }
+.screen .grid-line { position: absolute; left: 0; right: 0; border-top: 1px solid rgba(154,175,163,.13); pointer-events: none; }
 .screen .fc { position: absolute; left: 0; right: 0; border-top: 1px dashed var(--amber); pointer-events: none; }
-.screen .fc span { position: absolute; left: 6px; top: -20px; font: 600 11px var(--mono); color: var(--amber); background: rgba(9,13,22,.8); padding: 1px 5px; border-radius: 4px; }
-.screen .time { position: absolute; bottom: -19px; font: 11px var(--mono); color: var(--mist); transform: translateX(-50%); }
+.screen .fc span { position: absolute; left: 8px; top: -25px; font: 600 13px/1 var(--body); color: #21130a; background: var(--amber); padding: 4px 7px; border-radius: 5px; }
+.screen .time { position: absolute; bottom: -23px; font-size: 12px; color: var(--mist); transform: translateX(-50%); }
+.screen .time:first-of-type { transform: none; }
 .rail .tick { position: absolute; left: 0; width: 8px; border-top: 1px solid var(--mist); }
 .rail .tick.near { border-color: var(--amber); width: 12px; }
-.rail .band { position: absolute; left: 16px; right: 4px; display: flex; gap: 6px; align-items: baseline; transform: translateY(-50%); white-space: nowrap; overflow: hidden; line-height: 14px; }
+.rail .band { position: absolute; left: 16px; right: 8px; display: flex; gap: 6px; align-items: baseline; transform: translateY(-50%); white-space: nowrap; overflow: hidden; line-height: 15px; }
 .rail .band.near { color: var(--amber); }
-.rail .band em { font: italic 12px var(--taxon); overflow: hidden; text-overflow: ellipsis; }
-.rail .band small { font: 10px var(--mono); opacity: .7; }
-.rail .cap { position: absolute; top: -2px; left: 10px; font: 600 10px var(--display); letter-spacing: .14em; text-transform: uppercase; }
-.playrow { display: flex; gap: 14px; align-items: center; margin: 14px 0 18px; flex-wrap: wrap; color: var(--mist); font-size: .9rem; }
-.playbig { width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--rule); background: var(--panel); cursor: pointer; font-size: 15px; }
-.playbig:hover { border-color: var(--amber); color: var(--amber); }
-.playrow label { display: flex; gap: 6px; align-items: center; margin-left: auto; }
+.rail .band em { font: italic 15px var(--taxon); overflow: hidden; text-overflow: ellipsis; }
+.rail .band small { font-size: 11px; opacity: .8; }
+.rail .cap { position: absolute; bottom: -22px; left: 16px; font-size: 12px; }
 
-.decide { background: var(--panel); border: 1px solid var(--rule); border-radius: 12px; padding: 18px 20px; }
-.verdict { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; }
-.verdict .name { font: italic 1.9rem/1.15 var(--taxon); margin: 0; overflow-wrap: anywhere; }
-.verdict .name.plain { font: 600 1.25rem var(--display); font-style: normal; color: var(--mist); }
-.verdict .sub { color: var(--mist); font-size: .9rem; margin-top: 4px; }
-.verdict .grow { flex: 1 1 260px; min-width: 0; }
-.level { display: flex; align-items: center; gap: 8px; margin-top: 8px; font: 12px var(--mono); color: var(--mist); }
-.level .bar { width: 140px; }
+.decide { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px 22px; align-items: center; padding: 18px 0 0; }
+.playbig { width: 62px; height: 62px; border-radius: 50%; border: 0; background: var(--moon); color: var(--ink); cursor: pointer; font-size: 19px; padding-left: 5px; }
+.playbig:hover { background: #fff; }
+.verdict .name { font: italic 400 2.7rem/1.02 var(--taxon); letter-spacing: -.015em; margin: 0; overflow-wrap: anywhere; }
+.verdict .name.plain { font: 600 1.5rem/1.2 var(--display); font-style: normal; letter-spacing: -.01em; }
+.verdict .sub, .sub.second { color: var(--mist); font-size: 14px; margin: 5px 0 0; }
+.level { display: flex; align-items: center; gap: 10px; margin-top: 9px; font-size: 14px; color: var(--mist); }
+.level .bar { width: 180px; }
 .level .bar i { background: var(--amber); }
-.alts { display: flex; gap: 8px; flex-wrap: wrap; margin: 16px 0 0; padding-top: 14px; border-top: 1px solid var(--rule); }
-.alt { background: var(--raise); border: 1px solid var(--rule); border-radius: 8px; padding: 7px 12px; cursor: pointer; display: inline-flex; gap: 10px; align-items: center; }
-.alt:hover { border-color: var(--mist); }
-.alt em { font: italic 14px var(--taxon); }
-.alt small { font: 11px var(--mono); color: var(--mist); }
-.qactions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; align-items: center; }
-.qactions .field { flex: 1 1 240px; width: auto; }
-.done-tag { display: inline-flex; gap: 8px; align-items: center; color: var(--sage); font-size: .9rem; margin-bottom: 8px; }
-
-aside.side { display: grid; gap: 14px; }
-.card { background: var(--panel); border: 1px solid var(--rule); border-radius: 12px; padding: 16px; }
-.big-num { font: 600 2.2rem/1 var(--display); }
-.big-num small { font: 13px var(--body); color: var(--mist); margin-left: 6px; }
-dl.measures { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 0; font-size: .88rem; }
-dl.measures dt { color: var(--mist); }
-dl.measures dd { margin: 0; font-family: var(--mono); text-align: right; }
-.keys { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; font-size: .85rem; color: var(--mist); align-items: center; }
-.keys kbd { justify-self: start; }
-.note { font-size: .88rem; color: var(--mist); margin: 0; }
-.note.good { color: var(--moon); border-left: 2px solid var(--sage); padding-left: 10px; }
-.unusual { border-left: 2px solid var(--flag); background: rgba(231,115,94,.08); padding: 10px 14px; border-radius: 6px; font-size: .88rem; margin: 0 0 14px; }
+.confirm { font-size: 17px; padding: 18px 28px; }
+.row2 { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 14px; }
+.alt { background: var(--raise); border: 0; border-radius: 10px; padding: 9px 14px; cursor: pointer; display: inline-flex; gap: 10px; align-items: center; }
+.alt:hover { background: #264037; }
+.alt em { font: italic 17px/1.1 var(--taxon); }
+.alt small { font-size: 13px; color: var(--mist); }
+.row2 .field { flex: 1 1 210px; width: auto; }
+.done-tag { grid-column: 1 / -1; display: inline-flex; gap: 8px; align-items: center; color: var(--sage); }
+.under { display: flex; flex-wrap: wrap; gap: 8px 34px; align-items: baseline; margin-top: 22px; padding-top: 14px; border-top: 1px solid var(--rule); color: var(--mist); font-size: 14px; }
+.under b { color: var(--moon); font-weight: 600; }
+.under .note { margin: 0; }
+.under label { display: flex; gap: 7px; align-items: center; margin-left: auto; }
+.under input { accent-color: var(--amber); }
+.note { font-size: 14px; color: var(--mist); margin: 0; }
+.unusual { background: rgba(242,134,111,.12); padding: 9px 14px; border-radius: 10px; font-size: 13.5px; line-height: 1.4; margin: 12px 0 0; }
+.flags { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 0 12px; }
+.qr:has(.flags .unusual) .screen { height: clamp(210px, calc(100vh - 556px), 560px); }   /* notes take their room from the picture, never from the buttons */
+.unusual b { color: var(--flag); }
 
 /* ---- group review ---- */
-.selfcheck { border-left: 2px solid var(--sage); padding-left: 12px; color: var(--moon); }
-.cluster { background: var(--panel); border: 1px solid var(--rule); border-radius: 12px; padding: 18px; margin-bottom: 14px; }
-.cluster.done { border-color: rgba(121,194,160,.4); }
-.chead { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; margin-bottom: 6px; }
-.chead h2 { margin: 0; font: 600 1.05rem var(--display); letter-spacing: .03em; }
-.meta { color: var(--mist); font: 12px var(--mono); }
-.sound { color: var(--mist); font-size: .9rem; margin: 0 0 12px; }
+.selfcheck { color: var(--moon); }
+.cluster { background: var(--panel); border-radius: 14px; padding: 22px; margin-bottom: 14px; }
+.cluster.done { box-shadow: inset 0 0 0 1px rgba(143,206,157,.35); }
+.chead { display: flex; gap: 14px; align-items: baseline; flex-wrap: wrap; margin-bottom: 4px; }
+.chead h2 { margin: 0; font: 600 1.35rem/1.2 var(--display); letter-spacing: -.01em; }
+.meta { color: var(--mist); font-size: 14px; }
+.sound { color: var(--mist); font-size: 14px; margin: 0 0 14px; }
 .odd { color: var(--flag); font-weight: 600; }
-.tag { border-radius: 6px; padding: 2px 9px; font-size: .85rem; }
-.tag.ok { background: rgba(121,194,160,.14); color: var(--sage); }
-.tag.sug { background: rgba(240,180,76,.12); color: var(--amber); }
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
-.pass { position: relative; background: var(--well); border: 1px solid var(--rule); border-radius: 8px; overflow: hidden; }
+.tag { border-radius: 7px; padding: 3px 10px; font-size: 14px; }
+.tag.ok { background: rgba(143,206,157,.16); color: var(--sage); }
+.tag.sug { background: rgba(242,162,78,.15); color: var(--amber); }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
+.pass { position: relative; background: var(--well); border-radius: 10px; overflow: hidden; }
 .pass.off { opacity: .35; }
-.pass img { display: block; width: 100%; height: 86px; object-fit: cover; cursor: pointer; }
-.pinfo { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 6px 8px; font: 11px/1.35 var(--mono); color: var(--mist); }
-.pinfo .lab { color: var(--sage); font: italic 12px var(--taxon); }
-.pinfo .sg { color: var(--amber); font: italic 12px var(--taxon); }
-.play { background: none; border: 1px solid var(--rule); border-radius: 50%; width: 28px; height: 28px; cursor: pointer; flex: none; }
-.play:hover { border-color: var(--amber); color: var(--amber); }
-.pick { position: absolute; top: 6px; left: 6px; width: 18px; height: 18px; accent-color: var(--amber); }
-.labelrow { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; align-items: center; }
-.labelrow input[type=text] { flex: 1 1 260px; background: var(--well); border: 1px solid var(--rule); border-radius: 8px; padding: 8px 12px; }
+.pass img { display: block; width: 100%; height: 100px; object-fit: cover; cursor: pointer; }
+.pinfo { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 8px 10px; font-size: 12.5px; line-height: 1.4; color: var(--mist); }
+.pinfo .lab { color: var(--sage); font: italic 15px var(--taxon); }
+.pinfo .sg { color: var(--amber); font: italic 15px var(--taxon); }
+.play { background: var(--raise); border: 0; border-radius: 50%; width: 32px; height: 32px; cursor: pointer; flex: none; font-size: 12px; padding-left: 3px; }
+.play:hover { background: var(--amber); color: var(--ink); }
+.pick { position: absolute; top: 8px; left: 8px; width: 18px; height: 18px; accent-color: var(--amber); }
+.labelrow { display: flex; gap: 8px; margin-top: 16px; flex-wrap: wrap; align-items: center; }
+.labelrow input[type=text] { flex: 1 1 260px; background: var(--well); border: 1px solid var(--rule); border-radius: 10px; padding: 10px 13px; }
 .more { background: none; border: 0; color: var(--mist); text-decoration: underline; cursor: pointer; padding: 0; }
 
 /* ---- charts and tables ---- */
-.legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: .85rem; color: var(--mist); margin-top: 8px; }
-.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
-table.sum { border-collapse: collapse; width: 100%; font-size: .92rem; }
-table.sum td, table.sum th { border-bottom: 1px solid var(--rule); padding: 8px; text-align: left; }
-table.sum th { font: 600 11px var(--display); letter-spacing: .12em; text-transform: uppercase; color: var(--mist); }
-#toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--raise); border: 1px solid var(--rule); border-left: 3px solid var(--sage); border-radius: 10px; padding: 10px 16px; display: none; max-width: 90vw; box-shadow: 0 8px 30px rgba(0,0,0,.4); }
+.legend { display: flex; gap: 6px 18px; flex-wrap: wrap; font-size: 14px; color: var(--mist); margin-top: 10px; }
+.legend i { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin-right: 7px; vertical-align: -1px; }
+table.sum { border-collapse: collapse; width: 100%; }
+table.sum td, table.sum th { border-bottom: 1px solid var(--rule); padding: 10px 8px; text-align: left; }
+table.sum th { font: 500 13px var(--body); color: var(--mist); }
+#toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: var(--moon); color: var(--ink); border-radius: 12px; padding: 12px 18px; display: none; max-width: 90vw; box-shadow: 0 10px 40px rgba(0,0,0,.5); }
 
-@media (max-width: 1000px) { .qr { grid-template-columns: 1fr; } }
-@media (max-width: 640px) {
-  .hrow, nav.tabs, main { padding-left: 16px; padding-right: 16px; }
-  .scope { grid-template-columns: 34px minmax(0, 1fr) 0; }
+@media (max-width: 900px) {
+  .hrow, .tabrow, main { padding-left: 16px; padding-right: 16px; }
+  .survey-name { padding-left: 0; border-left: 0; }
+  .scope { grid-template-columns: 38px minmax(0, 1fr) 0; }
   .rail { display: none; }
-  .verdict .name { font-size: 1.5rem; }
+  .decide { grid-template-columns: auto minmax(0, 1fr); }
+  .confirm { grid-column: 1 / -1; }
+  .verdict .name { font-size: 1.9rem; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
@@ -175,19 +184,21 @@ table.sum th { font: 600 11px var(--display); letter-spacing: .12em; text-transf
 <body>
 <header>
   <div class="hrow">
-    <div class="brand"><b>WildWard</b> Listen</div>
+    <div class="brand"><img src="/logo.png" alt=""><b>WildWard <span>Listen</span></b></div>
     <div class="survey-name" id="folder"></div>
     <div class="stats" id="stats" hidden>
       <div class="meter"><small><b id="nReviewed">0</b> / <span id="nPasses">0</span> <span data-t="reviewed">reviewed</span></small>
         <span class="bar" data-t-title="Share of passes reviewed" title="Share of passes reviewed"><i id="progress" style="width:0"></i></span></div>
-      <button class="btn ghost" id="refBtn" data-t="Reference library">Reference library</button>
-      <button class="btn ghost" id="openOther" data-t="Open another survey">Open another survey</button>
-      <button class="btn ghost" id="exportGuano" data-t="GUANO copies" data-t-title="Copies of the recordings you identified, with the species written inside the file as GUANO metadata. Your original recordings are not changed." title="Copies of the recordings you identified, with the species written inside the file as GUANO metadata. Your original recordings are not changed.">GUANO copies</button>
       <button class="btn" id="export" data-t="Export">Export</button>
     </div>
     <select id="lang" aria-label="Language / Nyelv" class="lang"></select>
   </div>
-  <nav class="tabs" id="tabs" aria-label="View" hidden></nav>
+  <div class="tabrow"><nav class="tabs" id="tabs" aria-label="View" hidden></nav>
+    <div class="tools" id="tools" hidden>
+      <button id="refBtn" data-t="Reference library">Reference library</button>
+      <button id="openOther" data-t="Open another survey">Open another survey</button>
+      <button id="exportGuano" data-t="GUANO copies" data-t-title="Copies of the recordings you identified, with the species written inside the file as GUANO metadata. Your original recordings are not changed." title="Copies of the recordings you identified, with the species written inside the file as GUANO metadata. Your original recordings are not changed.">GUANO copies</button>
+    </div></div>
 </header>
 <main id="main"></main>
 <datalist id="species"></datalist>
@@ -199,7 +210,7 @@ table.sum th { font: 600 11px var(--display); letter-spacing: .12em; text-transf
 const $ = s => document.querySelector(s);
 let survey = null, view = "quick", poller = null;
 const expanded = new Set(), unpicked = new Set();
-const COLORS = ["#79c2a0", "#f0b44c", "#7fb3d8", "#d98ab5", "#c9c36a", "#9a8fd9", "#e7735e", "#5fbfa8"];
+const COLORS = ["#8fce9d", "#f2a24e", "#7fb6d8", "#e08fb0", "#d3cc72", "#a99be0", "#f2866f", "#4fb3a5"];
 // spectrogram images span 10-190 kHz, high frequencies on top, first 2 s of the pass (listen/media.py)
 const KHZ_MIN = 10, KHZ_MAX = 190, CLIP_S = 2;   // the image is stretched to the pass's own length, up to CLIP_S
 const khzTop = f => 100 * (KHZ_MAX - f) / (KHZ_MAX - KHZ_MIN);
@@ -234,13 +245,12 @@ async function boot() {
   showStart(st);
 }
 
-function chrome(on) { $("#stats").hidden = !on; $("#tabs").hidden = !on; if (!on) $("#folder").innerHTML = ""; }
+function chrome(on) { $("#stats").hidden = !on; $("#tools").hidden = !on; $("#tabs").hidden = !on; if (!on) $("#folder").innerHTML = ""; }
 
 function showStart(st = {}) {
   chrome(false);
   $("#main").innerHTML = `<section class="start">
-    <p class="eyebrow">${t("Open a survey")}</p>
-    <h2>${t("Folder with recordings")}</h2>
+    <h2>${t("Open a survey")}</h2>
     <p class="hint">${t("Point WildWard Listen at a folder of bat-detector recordings (WAV). It finds every bat pass, groups similar calls and measures them, all on this computer. Results are saved inside the folder, so you can close the app any time.")}</p>
     ${LANG !== "en" ? `<p class="hint">${t("Translations are a first draft. Corrections welcome: wildward.org@gmail.com")}</p>` : ""}
     <label for="f">${t("Folder with recordings")}</label>
@@ -326,7 +336,7 @@ function secondLine(p, name) {
 
 function showScanning() {
   chrome(false);
-  $("#main").innerHTML = `<section class="start"><p class="eyebrow">${t("Working…")}</p><h2>${t("Working…")}</h2>
+  $("#main").innerHTML = `<section class="start"><h2>${t("Working…")}</h2>
     <p class="hint">${t("Finding bat calls, measuring them and comparing sounds. The first run on a big folder can take a while on a laptop. Results are cached, so next time is fast. You can leave this page open.")}</p>
     <div class="log" id="log"></div></section>`;
   clearInterval(poller);
@@ -339,6 +349,7 @@ function showScanning() {
 
 async function loadSurvey() {
   survey = await (await fetch("/api/survey")).json();
+  Q.order = null; Q.back = false; expanded.clear(); unpicked.clear();   // pass numbers belong to one survey only
   chrome(true);
   if (!survey.passes.length && view === "quick") view = "todo";
   render();
@@ -381,8 +392,8 @@ function render() {
 // ================= Quick review: one pass at a time, keyboard first =================
 // The queue is fixed when the screen opens (biggest teaching value first), so passes don't jump around
 // while Listen retrains after every label. Labels are saved in the background, one after another.
-const Q = { order: null, pos: 0, session: 0, started: null, pending: new Map(), chain: Promise.resolve(), autoplay: true, lastPlayed: null };
-try { Q.autoplay = localStorage.getItem("wildward-autoplay") !== "0"; } catch (e) { /* default on */ }
+const Q = { order: null, pos: 0, session: 0, started: null, pending: new Map(), chain: Promise.resolve(), autoplay: false, lastPlayed: null };
+try { Q.autoplay = localStorage.getItem("wildward-autoplay") === "1"; } catch (e) { /* default off: bat calls are loud */ }
 
 function buildQueue() {
   const P = survey.passes, prio = {};
@@ -427,67 +438,53 @@ function renderQuick() {
   const dur = Math.max(0.05, Math.min(CLIP_S, p.end - p.start));
   $("#main").innerHTML = `<div class="qr">
     <section aria-label="${t("Quick review")}">
-      <div class="qmeta"><span><b>${left}</b> ${t("left to review")}</span><span>${t("Group {0}", p.cluster + 1)}</span><span>${esc(p.file)} · ${p.start.toFixed(1)} s</span>${tm ? `<span>${tm}</span>` : ""}</div>
+      <div class="qmeta"><div class="facts" aria-label="${t("Call measures")}">${m.f_char_khz ? `
+          <span title="${t("Characteristic frequency")}"><b>${r1(m.f_char_khz)}</b>kHz</span>
+          <span title="${t("Start / end")}"><b>${r1(m.f_start_khz)}–${r1(m.f_end_khz)}</b>kHz</span>
+          <span title="${t("Duration")}"><b>${r1(m.duration_ms)}</b>ms</span>
+          <span title="${t("Shape")}"><b>${esc(m.shape || "–")}</b></span>` : `<span>${t("Too faint to measure.")}</span>`}
+          ${(p.sound || {}).hint ? `<span class="note">${esc(tr(p.sound.hint))}</span>` : ""}</div>
+        <span>${t("Group {0}", p.cluster + 1)}</span><span>${esc(p.file)} · ${p.start.toFixed(1)} s</span>${tm ? `<span>${tm}</span>` : ""}</div>
       <div class="scope">
         <div class="axis" aria-hidden="true">${[20, 40, 60, 80, 100, 120, 140, 160, 180].map(f => `<span style="top:${khzTop(f)}%">${f}</span>`).join("")}</div>
         <div class="screen">
-          <img src="/big/${p.id}.png?v=2" alt="${t("Spectrogram of this pass, 10 to 190 kHz")}" data-qplay="1">
+          <img src="/big/${p.id}.png?v=3" alt="${t("Spectrogram of this pass, 10 to 190 kHz")}" data-qplay="1">
           ${[20, 40, 60, 80, 100, 120, 140, 160, 180].map(f => `<div class="grid-line" style="top:${khzTop(f)}%"></div>`).join("")}
           ${fc ? `<div class="fc" style="top:${khzTop(fc)}%"><span>${(+fc).toFixed(1)} kHz</span></div>` : ""}
           ${[0, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].filter((s, i) => s <= dur - 0.05 && (dur > 1 ? i % 2 === 0 : true)).map(s => `<span class="time" style="left:${100 * s / dur}%">${s} s</span>`).join("")}
         </div>
         <div class="rail" aria-label="${t("Known species near this frequency")}">${bands.length ? `<span class="cap">${t("Known bands")}</span>` : ""}${bands.map(b => `<i class="tick ${b.near ? "near" : ""}" style="top:${khzTop(b.khz)}%"></i><div class="band ${b.near ? "near" : ""}" data-top="${khzTop(b.khz)}" style="top:${khzTop(b.khz)}%"><em>${esc(abbr(b.sp))}</em><small>${b.khz.toFixed(0)}</small></div>`).join("")}</div>
       </div>
-      <div class="playrow"><button class="playbig" data-qplay="1" aria-label="${t("Play, slowed down 10x")}" aria-keyshortcuts="Space">▶</button>
-        <span>${t("Slowed down 10x")} · <kbd>Space</kbd></span>
-        <label><input type="checkbox" id="autoplay" ${Q.autoplay ? "checked" : ""}> ${t("Play each pass automatically")}</label></div>
+      <div class="flags">
       ${p.unusual ? `<p class="unusual" role="note"><b>${t("Unusual frequency")}</b> · ${t("Calls around {0} kHz, {1}% from the closest species you know ({2}, {3} kHz). Could be a species missing from your library.", p.unusual.f_khz, Math.round(p.unusual.gap * 100), `<i class="tx">${esc(p.unusual.nearest)}</i>`, p.unusual.nearest_khz)}</p>` : ""}
       ${p.misfit && !p.label && p.suggestion ? `<p class="unusual" role="note"><b>${t("Frequency check")}</b> · ${t("Listen suggests {0}, but the {0} recordings it knows call at {1} to {2} kHz and this pass measures {3} kHz. That can be a harmonic, a second bat in the recording, or a wrong suggestion. Look twice before confirming.", `<i class="tx">${esc(p.suggestion)}</i>`, p.misfit.low, p.misfit.high, p.misfit.f_khz)}</p>` : ""}
       ${p.unexpected && !p.label && pr && !pr.genus ? `<p class="unusual" role="note"><b>${t("Not expected here")}</b> · ${t("{0} is not on the species list for {1}. Check carefully before confirming.", `<i class="tx">${esc(p.suggestion)}</i>`, t(p.unexpected))}</p>` : ""}
+      </div>
       <div class="decide">
         ${p.label ? `<div class="done-tag">✓ ${t("Labelled as")} <i class="tx">${esc(p.label)}</i></div>` : ""}
+        <button class="playbig" data-qplay="1" aria-label="${t("Play, slowed down 10x")}" title="${t("Play, slowed down 10x")} (Space)" aria-keyshortcuts="Space">▶</button>
         <div class="verdict">
-          <div class="grow">
             <p class="eyebrow">${pr ? (pr.genus ? t("Listen suggests the genus") : t("Listen suggests")) : p.label ? t("Already labelled") : t("No suggestion yet")}</p>
             ${pr ? `<p class="name ${pr.label.startsWith("Unknown") ? "plain" : ""}">${esc(pr.label)}${pr.genus ? " sp." : ""}</p>` : `<p class="name plain">${p.label ? t("Press S to keep it, or pick a new label.") : known < 2 ? t("Label two species and Listen starts suggesting.") : t("Type the species.")}</p>`}
             ${pr && pr.conf != null ? `<div class="level"><span class="bar"><i style="width:${pct99(pr.conf)}%"></i></span>${pct99(pr.conf)}%${pr.conf < 0.7 ? " · " + t("(unsure)") : ""}</div>` : pr ? `<p class="sub">${t("closest of the {0} species it knows: {1}", known, esc(pr.label))}</p>` : ""}
             ${pr && pr.genus ? `<p class="sub">${t("Best species guess: {0} ({1}%)", `<i class="tx">${esc(p.suggestion)}</i>`, Math.round(p.confidence * 100))}</p>` : ""}
-          </div>
-          ${pr ? `<button class="btn" data-qlabel="${esc(pr.label)}" aria-keyshortcuts="Enter">${t("Confirm")} <kbd>Enter</kbd></button>` : ""}
+            ${secondLine(p, p.label || (pr && pr.label))}
         </div>
-        ${secondLine(p, p.label || (pr && pr.label))}
-        ${alts.length ? `<div class="alts" aria-label="${t("Other likely species")}">${alts.map((a, i) => `<button class="alt" data-qlabel="${esc(a[0])}" aria-keyshortcuts="${i + 1}"><kbd>${i + 1}</kbd><em>${esc(a[0])}</em>${known >= 5 ? `<small>${pct99(a[1])}%</small>` : ""}</button>`).join("")}</div>` : ""}
-        <div class="qactions">
+        ${pr ? `<button class="btn confirm" data-qlabel="${esc(pr.label)}" aria-keyshortcuts="Enter">${t("Confirm")} <kbd>Enter</kbd></button>` : "<span></span>"}
+        <div class="row2">
+          ${alts.map((a, i) => `<button class="alt" data-qlabel="${esc(a[0])}" aria-keyshortcuts="${i + 1}"><kbd>${i + 1}</kbd><em>${esc(a[0])}</em>${known >= 5 ? `<small>${pct99(a[1])}%</small>` : ""}</button>`).join("")}
           <input class="field" id="qtype" type="text" list="species" placeholder="${t("Another species or genus…")}" aria-label="${t("Type a species or genus, then press Enter")}" aria-keyshortcuts="/">
           <button class="btn ghost" data-qlabel="Unknown (not in library)" aria-keyshortcuts="N" title="${t("For bats that aren't in your library. WildWard learns to send similar passes here instead of guessing a wrong species.")}">${t("Not in my library")} <kbd>N</kbd></button>
           <button class="btn ghost" data-qskip="1" aria-keyshortcuts="S">${t("Skip")} <kbd>S</kbd></button>
           <button class="btn ghost" data-qback="1" aria-keyshortcuts="ArrowLeft" ${Q.pos ? "" : "disabled"}>${t("Back")} <kbd>←</kbd></button>
         </div>
       </div>
-    </section>
-    <aside class="side">
-      <div class="card"><p class="eyebrow">${t("This session")}</p>
-        <div class="big-num">${Q.session}<small>${t("passes labelled")}</small></div>
-        ${Q.session >= 3 && Q.started ? `<p class="note" style="margin-top:8px">${t("About {0} per minute", (Q.session / Math.max(1, (Date.now() - Q.started) / 60000)).toFixed(1))}</p>` : ""}
-        ${Q.pending.size ? `<p class="note" style="margin-top:8px">${t("Learning from your labels…")}</p>` : ""}</div>
-      <div class="card"><p class="eyebrow">${t("How Listen is doing here")}</p>${quickCheck()}</div>
-      <div class="card"><p class="eyebrow">${t("Call measures")}</p>
-        ${m.f_char_khz ? `<dl class="measures">
-          <dt>${t("Characteristic frequency")}</dt><dd>${r1(m.f_char_khz)} kHz</dd>
-          <dt>${t("Start / end")}</dt><dd>${r1(m.f_start_khz)}–${r1(m.f_end_khz)} kHz</dd>
-          <dt>${t("Duration")}</dt><dd>${r1(m.duration_ms)} ms</dd>
-          <dt>${t("Shape")}</dt><dd>${esc(m.shape || "–")}</dd>
-          <dt>${t("Calls measured")}</dt><dd>${m.n_calls ?? "–"}</dd></dl>` : `<p class="note">${t("Too faint to measure.")}</p>`}
-        ${(p.sound || {}).hint ? `<p class="note" style="margin-top:10px">${esc(tr(p.sound.hint))}</p>` : ""}</div>
-      <div class="card"><p class="eyebrow">${t("Keys")}</p><div class="keys">
-        <kbd>Enter</kbd><span>${t("Confirm the suggestion")}</span>
-        <kbd>1 2 3</kbd><span>${t("Pick another likely species")}</span>
-        <kbd>/</kbd><span>${t("Type a species")}</span>
-        <kbd>N</kbd><span>${t("Not in my library")}</span>
-        <kbd>S</kbd><span>${t("Skip for now")}</span>
-        <kbd>←</kbd><span>${t("Back to the previous pass")}</span>
-        <kbd>Space</kbd><span>${t("Play again")}</span></div></div>
-    </aside></div>`;
+      <div class="under"><span><b>${left}</b> ${t("left to review")}</span>
+        <span><b>${Q.session}</b> ${t("passes labelled")}${Q.session >= 3 && Q.started ? ` · ${t("About {0} per minute", (Q.session / Math.max(1, (Date.now() - Q.started) / 60000)).toFixed(1))}` : ""}</span>
+        ${Q.pending.size ? `<span>${t("Learning from your labels…")}</span>` : quickCheck()}
+        <span><kbd>Space</kbd> ${t("Play again")} · <kbd>/</kbd> ${t("Type a species")}</span>
+        <label><input type="checkbox" id="autoplay" ${Q.autoplay ? "checked" : ""}> ${t("Play each pass automatically")}</label></div>
+    </section></div>`;
   spreadBands();
   if (Q.autoplay && Q.lastPlayed !== p.id) { Q.lastPlayed = p.id; playPass(p.id); }
 }
@@ -508,8 +505,7 @@ function quickCheck() {
   const s = survey.self_check;
   if (!s || s.n < 10) return `<p class="note">${t("After 10 labels, Listen shows how often its suggestion matched yours in this survey.")}${s ? " " + t("{0} so far.", s.n) : ""}</p>`;
   const pct = (a, b) => Math.round(100 * a / b);
-  return `<div class="big-num">${pct(s.right, s.n)}%<small>${t("right, {0} of {1}", s.right, s.n)}</small></div>
-    <p class="note" style="margin-top:8px">${t("Genus right {0}%.", pct(s.genus_right, s.n))}${s.n_sure >= 5 ? " " + t("When it was 70%+ sure: {0}% right.", pct(s.right_sure, s.n_sure)) : ""}</p>`;
+  return `<p class="note"><b>${pct(s.right, s.n)}%</b> ${t("right, {0} of {1}", s.right, s.n)} · ${t("Genus right {0}%.", pct(s.genus_right, s.n))}${s.n_sure >= 5 ? " " + t("When it was 70%+ sure: {0}% right.", pct(s.right_sure, s.n_sure)) : ""}</p>`;
 }
 
 // known constant-frequency bands close to this pass, for the ruler beside the spectrogram
@@ -603,7 +599,7 @@ function groupHtml(c) {
 
 function selfCheckHtml() {
   const s = survey.self_check;
-  const base = t("Confidence comes from tests on library recordings at sites the model had never heard. On a real survey night it ran high: shown 80% was right about 60% of the time. Always listen before confirming.");
+  const base = t("Confidence comes from tests on library recordings at sites the model had never heard. On a separate set of 48 library recordings it ran high: shown 80% was right about 60% of the time. Always listen before confirming.");
   if (!s || s.n < 10) return `<p class="hint">${base}</p>`;
   const pct = (a, b) => Math.round(100 * a / b);
   return `<p class="hint selfcheck">${t("Checked against your labels in this survey: Listen's suggestion was right for {0} of {1} passes ({2}%), and the genus for {3}%.", s.right, s.n, pct(s.right, s.n), pct(s.genus_right, s.n))}${s.n_sure >= 5 ? " " + t("When it was 70%+ sure: {0}% right.", pct(s.right_sure, s.n_sure)) : ""}</p>`;
@@ -640,7 +636,7 @@ function passHtml(p) {
 }
 
 // ================= charts =================
-const axisText = (x, y, s, size = 11) => `<text x="${x}" y="${y}" style="fill:var(--mist)" font-size="${size}" font-family="Cascadia Mono, ui-monospace, monospace" text-anchor="middle">${s}</text>`;
+const axisText = (x, y, s, size = 11) => `<text x="${x}" y="${y}" style="fill:var(--mist)" font-size="${size}" font-family="Figtree, Segoe UI, sans-serif" text-anchor="middle">${s}</text>`;
 
 function nightHtml() {
   const act = survey.activity || {}, hours = Object.keys(act).map(Number);
