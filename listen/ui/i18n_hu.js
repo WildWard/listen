@@ -2,6 +2,8 @@
 // Első változat, a szakszavak Görföl Tamás levelének szóhasználatát követik (referencia hangok, határozás,
 // nyílt / zárt tér). Javításokat szívesen fogadunk: wildward.org@gmail.com
 EXTRA.hu = {
+  "Not in occurrences.csv, because Listen does not know them as scientific names of bats: {0}": "Nincs az occurrences.csv-ben, mert a Listen nem ismeri denevér tudományos neveként: {0}",
+  "{0} older copies were removed, because their recordings no longer have a name.": "{0} régebbi másolat törölve, mert a felvételüknek már nincs neve.",
   "No clear call": "Nincs tiszta hívás",
   "Insects, rain or a bat far away?": "Rovar, eső vagy egy távoli denevér?",
   "If you can hear a bat, these are only guesses:": "Ha denevért hallasz, ezek csak tippek:",
@@ -12,7 +14,6 @@ EXTRA.hu = {
   "As before (a new survey: real time)": "Mint eddig (új felmérésnél: valós idejű)",
   "{0} files not read": "{0} fájl kimaradt",
   "Files that were not read": "Kimaradt fájlok",
-  "Not in occurrences.csv, because they are not written like a scientific name: {0}": "Nincs az occurrences.csv-ben, mert nem tudományos névként van írva: {0}",
   // ---- új a 0.6-ban ----
   "Not a bat": "Nem denevér",
   "Insects, rain or electronic noise. It is left out of all counts and exports, and Listen learns to recognise it.": "Rovar, eső vagy elektronikus zaj. Kimarad minden számlálásból és exportból, és a Listen megtanulja felismerni.",

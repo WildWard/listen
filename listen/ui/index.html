@@ -948,7 +948,7 @@ function showExported(r) {
   $("#main").innerHTML = `<section class="start"><h2>${t("Exported")}</h2>
     ${(r.problems || []).map(p => `<p class="unusual" role="alert">${esc(tr(p))}</p>`).join("")}
     <p class="hint">${t("Everything is in the folder {0}, next to your recordings.", `<b>${esc(r.folder)}</b>`)}</p>
-    ${(r.left_out || []).length ? `<p class="hint">${t("Not in occurrences.csv, because they are not written like a scientific name: {0}", r.left_out.map(esc).join(", "))}</p>` : ""}
+    ${(r.left_out || []).length ? `<p class="hint">${t("Not in occurrences.csv, because Listen does not know them as scientific names of bats: {0}", r.left_out.map(esc).join(", "))}</p>` : ""}
     <table class="sum" style="margin:18px 0">
       ${r.report ? row("report.html", t("The survey on one page")) : ""}
       ${r.activity ? row("activity.csv", t("Passes per site, night and species, with recording hours")) : ""}
@@ -965,7 +965,8 @@ $("#exportGuano").onclick = async () => {
   const r = await post("/api/export_guano");
   if (r.error) return;
   const skipped = (r.skipped || []).length;
-  toast((r.files ? t("Wrote {0} identified recordings with GUANO metadata. Your original recordings were not changed.", r.files) : t("No pass has been identified yet, so there is nothing to write.")) + (skipped ? " " + t("{0} files could not be written.", skipped) : ""), 10000,
+  toast((r.files ? t("Wrote {0} identified recordings with GUANO metadata. Your original recordings were not changed.", r.files) : t("No pass has been identified yet, so there is nothing to write.")) + (skipped ? " " + t("{0} files could not be written.", skipped) : "")
+    + (r.removed ? " " + t("{0} older copies were removed, because their recordings no longer have a name.", r.removed) : ""), 10000,
     r.files ? { text: t("Open the folder"), go: () => post("/api/open_results") } : undefined);
 };
 document.addEventListener("change", e => { if (e.target.dataset && "ctx" in e.target.dataset) saveContext(e.target.dataset.ctx); });
