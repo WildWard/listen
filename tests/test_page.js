@@ -535,6 +535,12 @@ const TESTS = {
     page.click("Agree: Rhinolophus"); await page.idle(); assert(disk().includes("Rhinolophus") && !disk().includes("Rhinolophus affinis"), disk().join());
   },
 
+  async no_percentage_before_five_species_are_known({ page }) {
+    page.run(`survey.known_species = ["Myotis muricola", "Myotis ater", "Hipposideros larvatus"]; Object.assign(survey.passes[${page.pass}], { suggestion: "Myotis ater", confidence: .57, genus: "Myotis", genus_confidence: .95 }); render()`);
+    assert(/closest of the 3 species it knows: Myotis ater/.test(page.text) && !/9[45]%|57%/.test(page.text), page.text);
+    page.run(`survey.known_species.push("Rhinolophus affinis", "Kerivoula papillosa"); render()`); assert(/suggests the genus/.test(page.text) && /95%/.test(page.text), page.text);
+  },
+
   async a_clock_on_utc_is_said_before_anybody_exports({ page }) {
     const says = /3 recordings carry UTC time/, ctx = {};
     page.win.fetch = async (url, o) => {   // the server's survey, as if three recordings were on UTC

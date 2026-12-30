@@ -256,6 +256,18 @@ def test_copies_go_with_their_recordings():
     assert sorted((n.split(" ")[0], x) for n, x in said().items() if n.startswith("a")) == [("a", "Hipposideros larvatus"), ("a.wav", "Kerivoula papillosa")], said()   # the old copy is all that is left of that bat
 
 
+def test_a_copy_that_is_all_that_is_left_is_never_written_over():
+    from test_scan import folder, recording, scan
+    d = folder(("M1.wav", dict(bats=[(.5, 45)]))); s = scan(d); s.label([0], "Myotis muricola"); copies = d / "WildWard results" / "GUANO copies"; guano.export_labelled(s); (d / "M1.wav").unlink(); s = Survey(d); s.scan(progress=lambda m: None, again=True)
+    recording(d / "M1.wav", [(.5, 110)], seed=5); s = scan(d); s.label([0], "Hipposideros larvatus"); guano.export_labelled(s); assert sorted(guano.read_fields(p)["Species Manual ID"] for p in copies.glob("*.wav")) == ["Hipposideros larvatus", "Myotis muricola"]
+
+
+def test_the_copy_of_a_recording_that_is_flac_now():
+    from test_scan import folder, scan
+    d = folder(("a.wav", dict(bats=[(.5, 45)]))); s = scan(d); s.label([0], "Myotis muricola"); copies = d / "WildWard results" / "GUANO copies"; guano.export_labelled(s); x, sr = sf.read(d / "a.wav", dtype="int16"); sf.write(d / "a.flac", x, sr); (d / "a.wav").unlink()
+    s = Survey(d); s.follow_moves(); assert s.passes[0]["file"] == "a.flac" and s.passes[0]["label"] and [p.name for p in copies.iterdir()] == ["a.wav"]; s.label([0], "Pipistrellus javanicus"); assert guano.export_labelled(s)["removed"] == 1 and not list(copies.iterdir())
+
+
 def test_a_genus_has_one_name_in_every_table():
     d = Path(tempfile.mkdtemp()); make_wav(d / "a.wav")
     unsure = {"suggestion": "Myotis muricola", "confidence": 0.41, "genus": "Myotis", "genus_confidence": 0.93}      # sure of the genus only

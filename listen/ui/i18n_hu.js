@@ -16,7 +16,7 @@ EXTRA.hu = {
   "Files that were not read": "Kimaradt fájlok",
   // ---- új a 0.6-ban ----
   "Not a bat": "Nem denevér",
-  "Insects, rain or electronic noise. It is left out of all counts and exports, and Listen learns to recognise it.": "Rovar, eső vagy elektronikus zaj. Kimarad minden számlálásból és exportból, és a Listen megtanulja felismerni.",
+  "Insects, rain or electronic noise. It is left out of all counts, and Listen learns to recognise it.": "Rovar, eső vagy elektronikus zaj. Kimarad minden számlálásból, és a Listen megtanulja felismerni.",
   "Undo": "Visszavonás",
   "Nothing to undo.": "Nincs mit visszavonni.",
   "Undone: the pass is back as it was.": "Visszavonva: az áthaladás újra a régi.",

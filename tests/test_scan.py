@@ -640,6 +640,9 @@ def test_notes_written_into_a_recording_cost_no_labels():
 
 def test_the_table_says_the_measured_peak():
     d = folder(("a.wav", dict(bats=[(.5, 83)]))); s = scan(d); import csv
+    s.passes.append(s.passes[0] | {"id": 1, "suggestion": "Myotis ater", "confidence": .9}); s.emb = np.vstack([s.emb, s.emb]); known = s.known_species
+    for n, want in (4, ""), (5, "0.9"): s.known_species = lambda: [f"Myotis {'abcde'[i] * 4}" for i in range(n)]; assert [r["confidence"] for r in csv.DictReader(open(report.export(s)["csv"], encoding="utf-8-sig"))][1] == want   # as on the screen
+    s.passes.pop(); s.emb = s.emb[:1]; s.known_species = known
     row = next(csv.DictReader(open(report.export(s)["csv"], encoding="utf-8-sig"))); assert float(row["peak_khz"]) == s.passes[0]["measures"]["f_peak_khz"] and abs(float(row["peak_khz"]) - 83) < 1, row["peak_khz"]
 
 
@@ -701,8 +704,66 @@ def test_a_new_date_on_a_file_is_no_change():
     for f in d.glob("*.wav"): os.utime(f, (1e9, 1e9))
     s = open_(d); assert s.notice is None and len(s.passes) == 2; real, heard = engine._fingerprint, []
     engine._fingerprint = lambda path: heard.append(path) or real(path)
-    try: open_(d); assert not heard   # and it is looked at once, not every time
+    try: open_(d); assert len(heard) == 2, heard   # and it is looked at once, not every time. Two in every folder are always listened to
     finally: engine._fingerprint = real
+    d = folder(*((f"{i}.wav", dict(bats=[(.5, 40 + 9 * i)], seed=i)) for i in range(6))); scan(d); (d / "3.wav").unlink(); [os.utime(f, (1e9, 1e9)) for f in d.glob("*.wav")]; open_(d); engine._fingerprint, heard = lambda path: heard.append(path) or real(path), []
+    try: open_(d); assert len(heard) == 2, heard   # also when a recording is missing
+    finally: engine._fingerprint = real
+    os.utime(d / "0.wav", (1.1e9, 1.1e9)); save = engine.Survey.save; engine.Survey.save = lambda *a, **k: (_ for _ in ()).throw(PermissionError(13, "The media is write protected"))
+    try: s = engine.Survey(d); s.follow_moves(); assert len(s.passes) == 6
+    finally: engine.Survey.save = save
+
+
+def test_recordings_of_decimal_numbers_are_told_apart():
+    """R, Python and Audacity can save WAV files like that. Read as whole numbers they are all the same silence."""
+    d = folder(*((f"M{i}.wav", dict(bats=[(.5, 45)], seed=i)) for i in range(3)))
+    def decimal(i, khz, seed): x, sr = sf.read(recording(d / f"M{i}.wav", [(.5, khz)], seed=seed)); sf.write(d / f"M{i}.wav", x, sr, subtype="FLOAT"); os.utime(d / f"M{i}.wav", (1.7e9 + seed, 1.7e9 + seed))
+    for i in range(3): decimal(i, 45, i)
+    scan(d).label([0, 1, 2], "Myotis muricola"); assert len({engine._fingerprint(f) for f in d.glob("*.wav")}) == 3
+    for i in range(3): decimal(i, 90, 10 + i)
+    s = open_(d); assert "3 recordings were replaced" in s.notice and [p["label"] for p in s.passes if "replaced" not in p["file"]] == [None] * 3; s = open_(d, rescan=True); assert not any(p["label"] for p in s.passes) and len(s.lost) == 3
+
+
+def test_two_detectors_that_swapped_their_folders():
+    """The same schedule: equal names, equal length, equal dates."""
+    d = folder(*((f"{a}/2026102{i}_200000.wav", dict(bats=[(.5, khz + i)], seed=i + khz)) for a, khz in (("River", 45), ("Cave", 90)) for i in range(4))); [os.utime(f, (1.7e9, 1.7e9)) for f in d.rglob("*.wav")]
+    s = scan(d); s.label([p["id"] for p in s.passes if p["file"].startswith("River")], "Myotis muricola"); s.label([p["id"] for p in s.passes if p["file"].startswith("Cave")], "Hipposideros larvatus")
+    (d / "River").rename(d / "x"); (d / "Cave").rename(d / "River"); (d / "x").rename(d / "Cave"); s = open_(d); assert "8 recordings were moved" in s.notice and {(p["file"].split(os.sep)[0], p["label"], p["measures"]["f_char_khz"] > 80) for p in s.passes} == {("Cave", "Myotis muricola", False), ("River", "Hipposideros larvatus", True)}
+
+
+def test_another_detector_with_the_same_names_gets_no_labels_of_version_05():
+    for old, new in (("T1", "T2"), ("T1", "T1")):   # put beside, or in its place
+        d = folder(*((f"{old}/2026102{i}_200000.wav", dict(bats=[(.5, 45)], seed=i)) for i in range(3))); scan(d).label([0, 1, 2], "Myotis muricola"); f = d / ".wildward" / "survey.json"
+        f.write_text(json.dumps({k: v for k, v in json.loads(f.read_text(encoding="utf8")).items() if k not in ("measured", "files")}), encoding="utf8"); shutil.rmtree(d / old)
+        for i in range(3): recording(d / new / f"2026102{i}_200000.wav", [(.5, 110)], seed=20 + i)
+        s = open_(d); assert len(s.passes) == 6 and {(p["label"], round(p["measures"]["f_char_khz"] / 10)) for p in s.passes} == {("Myotis muricola", 4), (None, 11)}, (old, new, labels(s), s.notice)
+
+
+def test_a_recording_another_program_holds_is_tried_again():
+    if os.name != "nt": return print("skipped: Windows only")
+    import ctypes; k = ctypes.windll.kernel32; k.CreateFileW.restype = ctypes.c_void_p
+    d = folder(("a.wav", dict(bats=[(.5, 50)])), ("b.wav", dict(bats=[(.5, 90)]))); held = k.CreateFileW(str(d / "b.wav"), 0x80000000, 0, None, 3, 0, None)   # nobody else may read it
+    try: s = scan(d); assert len(s.passes) == 1 and s.skipped[0]["file"] == "b.wav"
+    finally: k.CloseHandle(ctypes.c_void_p(held))
+    s = open_(d); assert len(s.passes) == 2 and not s.skipped
+
+
+def test_a_recording_keeps_its_own_label_when_its_copy_goes():
+    d = folder(("A/x.wav", dict(bats=[(.5, 50)]))); (d / "B").mkdir(); shutil.copy2(d / "A" / "x.wav", d / "B" / "x.wav"); s = scan(d); s.label([0], "Unknown (not in library)"); s.label([1], "Myotis muricola"); (d / "A" / "x.wav").unlink()
+    s = open_(d, rescan=True); assert labels(s) == {"B/x.wav": "Myotis muricola"} and len(s.lost) == 1
+
+
+def test_a_lost_label_is_said_before_a_missing_library():
+    d, lib = folder(("a.wav", dict(bats=[(.5, 50), (1.9, 90)]))), folder(("Myotis muricola/a.wav", dict(bats=[(.5, 50)])), ("Hipposideros larvatus/a.wav", dict(bats=[(.5, 90)]))); s = scan(d); s.set_reference(lib, 1, progress=lambda m: None); s.label([0], "Myotis muricola"); s.label([1], "Hipposideros larvatus")
+    f = d / ".wildward" / "survey.json"; f.write_bytes(f.read_bytes()[:900]); lib.rename(lib.with_name(lib.name + " away")); assert "Please check your last labels" in engine.Survey(d).notice
+
+
+def test_capitals_in_a_folder_name_are_no_difference_on_windows():
+    if os.name != "nt": return print("skipped: Windows only")
+    d = folder(("Data/M1.wav", dict(bats=[(.5, 50)]))); scan(d).label([0], "Myotis muricola"); shutil.rmtree(d / "Data"); recording(d / "DATA" / "M1.wav", [(.5, 90)], seed=9); os.utime(d / "DATA" / "M1.wav", (1.9e9, 1.9e9))
+    s = open_(d); assert "1 recordings were replaced" in s.notice and sorted((("replaced" in p["file"]), p["label"]) for p in s.passes) == [(False, None), (True, "Myotis muricola")]; assert "no longer in the folder" in open_(d).notice
+    d = folder(*((f"River/{i}.wav", dict(bats=[(.5, 40 + 9 * i)], seed=i)) for i in range(5))); s = engine.Survey(d); s.scan(progress=lambda m: None, report=lambda n, total, left: setattr(s, "stop", n == 3)); (d / "River").rename(d / "x"); (d / "x").rename(d / "river")
+    s = open_(d); assert len(s.passes) == 5 and {p["file"].split(os.sep)[0] for p in s.passes} == {"river"}
 
 
 def test_a_survey_of_an_older_version_says_so():
@@ -726,6 +787,9 @@ def test_what_was_noted_about_a_place_goes_with_its_folder():
     for m, old_name in (({"lat": 4.96, "lon": 117.8}, "4.9600,117.8000"), ({"lat": 4.96, "lon": 117.8, "serial": "S1"}, "S1")):   # as version 0.5 called it
         s.files_meta = {str(Path("South/a.wav")): m}; s.context["sites"] = {old_name: {"habitat": "over water"}}
         assert s.context_for(str(Path("South/a.wav")))["habitat"] == "over water" and [x["context"] for x in s.sites_and_nights()[0] if x["id"].startswith("South")] == [{"habitat": "over water"}]
+        s.set_context(s.site_of(str(Path("South/a.wav"))), {}); assert not s.context_for(str(Path("South/a.wav"))) and report.export(s)["csv"]   # emptied is empty
+    d = folder(("River/1.wav", dict(bats=[(.5, 50)])), ("River/2.wav", dict(bats=[(.5, 60)])), ("Cave/3.wav", dict(bats=[(.5, 90)]))); scan(d).set_context("River", {"habitat": "over water"}); (d / "River" / "2.wav").rename(d / "Cave" / "2.wav")
+    s = open_(d); assert not s.context_for(str(Path("Cave/3.wav"))) and not s.context_for(str(Path("Cave/2.wav"))) and s.context_for(str(Path("River/1.wav")))   # one misplaced file brings no notes to a place that has recordings of its own
 
 
 def test_what_was_not_the_recordings_fault_is_tried_again():
@@ -758,7 +822,13 @@ def test_a_recorder_on_local_time_keeps_it_beside_others_on_utc():
     d = folder(("A/20261024_120000.wav", dict(bats=[(.5, 50)])), ("B/20261024_200000.wav", dict(bats=[(.5, 90)]))); s = scan(d); A, B = (str(Path(x)) for x in ("A/20261024_120000.wav", "B/20261024_200000.wav"))
     s.files_meta[A] = s.files_meta.get(A, {}) | {"utc": True}; s.files_meta[B] = s.files_meta.get(B, {}) | {"utc": False}
     s.set_context(None, {"clock_h": 8}); assert {p["file"]: p["time"]["hour"] for p in s.passes} == {A: 20, B: 20}
-    s.files_meta[A]["utc"] = False; s.set_context(None, {"clock_h": 1}); assert {p["file"]: p["time"]["hour"] for p in s.passes} == {A: 13, B: 21}   # nobody on UTC: the clock itself was wrong
+    s = engine.Survey(Path(tempfile.mkdtemp())); s.files_meta = {f"{i}.wav": {"utc": False} for i in range(6000)}; s.context["survey"] = {"clock_h": 1}; t = time.time(); assert {s.hours_for(f) for f in s.files_meta} == {1.0} and time.time() - t < 1
+    raw = (d / A).read_bytes()
+    for zone, utc in ("", True), ("+7", False), ("+0", True), ("-3:30", False):   # an AudioMoth says it in its comment
+        note = f"Recorded at 21:00:00 24/10/2026 (UTC{zone}) by AudioMoth 24E144085F256B7C at medium gain".encode().ljust(100); note = b"INFOICMT" + len(note).to_bytes(4, "little") + note
+        (d / "moth.WAV").write_bytes(b"RIFF" + (len(raw) + len(note)).to_bytes(4, "little") + raw[8:] + b"LIST" + len(note).to_bytes(4, "little") + note); assert metadata.read(d / "moth.WAV")["utc"] is utc, zone
+    (d / "moth.WAV").unlink()
+    s = scan(d); s.files_meta[A], s.files_meta[B] = {"utc": False}, {"utc": False}; s.set_context(None, {"clock_h": 1}); assert {p["file"]: p["time"]["hour"] for p in s.passes} == {A: 13, B: 21}   # nobody on UTC: the clock itself was wrong
 
 
 def test_the_day_a_file_was_copied_is_no_night():

@@ -223,17 +223,24 @@ def export_labelled(survey) -> dict:
             skipped.append({"file": rel, "reason": "another recording has this name now. Open the survey again to read it"})
             continue
         try:
-            write_copy(src, out_dir / rel, fields_for(survey, rel, read_fields(src)))
+            copy = out_dir / rel
+            if copy.is_file() and engine._fingerprint(copy) != engine._fingerprint(src):   # an earlier recording with this name, and perhaps all that is left of it
+                copy.rename(copy.with_name(f"{copy.stem} (older, {datetime.now():%Y-%m-%d %H%M%S}){copy.suffix}"))
+            write_copy(src, copy, fields_for(survey, rel, read_fields(src)))
             written.append(rel)
         except (OSError, ValueError) as e:
             skipped.append({"file": rel, "reason": str(e)})
-    removed = 0
-    for rel in sorted(({p["file"] for p in survey.passes} | set(survey.files)) - named):
+    removed, known = 0, {p["file"] for p in survey.passes} | set(survey.files)
+    for rel in sorted(rel for rel in known if rel not in named or not rel.lower().endswith(".wav")):
         copy, src = out_dir / rel, survey.folder / rel
+        if src.suffix.lower() != ".wav":   # turned into FLAC since: there is no new copy, so the old one must not go on saying an old name
+            copy = copy.with_suffix(".wav")
+            if str(copy.relative_to(out_dir)) in known:
+                continue
         if not copy.is_file() or not src.is_file():
             continue
         try:
-            if OURS in read_fields(copy) and _sound(copy) == _sound(src):
+            if OURS in read_fields(copy) and (_sound(copy) == _sound(src) if src.suffix.lower() == ".wav" else engine._fingerprint(copy) == engine._fingerprint(src)):
                 copy.unlink()
                 removed += 1
         except ValueError:   # not a WAV file, so not a copy of ours

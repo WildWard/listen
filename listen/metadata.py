@@ -122,7 +122,7 @@ def read(path: Path) -> dict:
                 if m:
                     t = datetime.strptime(f"{m.group(2)} {m.group(1)}", "%d/%m/%Y %H:%M:%S")
                     out = {"format": "AudioMoth", "time": t.isoformat(), "device": "AudioMoth", "serial": m.group(4)} | (
-                        {} if (m.group(3) or "0").strip("+-0:") else {"utc": True}) | out
+                        {"utc": not (m.group(3) or "0").strip("+-0:")}) | out
     except (OSError, ValueError, struct.error):   # damaged metadata must never stop a scan
         pass
     out = old | out          # where both are there, GUANO wins: it is what programs still write

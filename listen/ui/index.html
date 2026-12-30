@@ -538,7 +538,7 @@ function primary(p) {
   if (!p.suggestion) return null;
   if (!isName(p.suggestion)) return { label: p.suggestion, conf: p.confidence, genus: false };
   const n = (survey.known_species || []).length;
-  if (p.genus && p.confidence < 0.7) return { label: p.genus, conf: p.genus_confidence, genus: true };
+  if (n >= 5 && p.genus && p.confidence < 0.7) return { label: p.genus, conf: p.genus_confidence, genus: true };
   return { label: p.suggestion, conf: n >= 5 ? p.confidence : null, genus: false };
 }
 
@@ -599,7 +599,7 @@ function renderQuick() {
           ${alts.map((a, i) => `<button class="alt" data-qlabel="${esc(a[0])}" aria-keyshortcuts="${i + 1}"><kbd>${i + 1}</kbd><em>${esc(tr(a[0]))}</em>${known >= 5 && pr ? `<small>${pct99(a[1])}%</small>` : ""}</button>`).join("")}
           <input class="field" id="qtype" type="text" list="species" placeholder="${t("Another species or genus…")}" aria-label="${t("Type a species or genus, then press Enter")}" aria-keyshortcuts="${pr || p.label ? "/" : "/ Enter"}">
           <button class="btn ghost" data-qlabel="Unknown (not in library)" aria-keyshortcuts="N" title="${t("For bats that aren't in your library. WildWard learns to send similar passes here instead of guessing a wrong species.")}">${t("Not in my library")} <kbd>N</kbd></button>
-          <button class="btn ghost" data-qlabel="${NOT_A_BAT}" aria-keyshortcuts="X" title="${t("Insects, rain or electronic noise. It is left out of all counts and exports, and Listen learns to recognise it.")}">${t("Not a bat")} <kbd>X</kbd></button>
+          <button class="btn ghost" data-qlabel="${NOT_A_BAT}" aria-keyshortcuts="X" title="${t("Insects, rain or electronic noise. It is left out of all counts, and Listen learns to recognise it.")}">${t("Not a bat")} <kbd>X</kbd></button>
           <button class="btn ghost" data-qskip="1" aria-keyshortcuts="${!pr && p.label ? "S Enter" : "S"}">${t("Skip")} <kbd>S</kbd></button>
           <button class="btn ghost" data-qback="1" aria-keyshortcuts="ArrowLeft" ${Q.pos ? "" : "disabled"}>${t("Back")} <kbd>←</kbd></button>
         </div>
@@ -732,7 +732,7 @@ function groupHtml(c) {
       <button class="btn" data-label="${c.id}">${aim.length === 1 ? t("Label 1 pass") : t("Label {0} passes", aim.length)}</button>
       ${sug && !done && isName(sug) && n >= 2 ? `<button class="btn ghost" data-agree="${c.id}" data-name="${esc(says)}">${t("Agree: {0}", `<i class="tx">${esc(says)}</i>`)}</button>` : ""}
       <button class="btn ghost" data-unknown="${c.id}" title="${t("For bats that aren't in your library. WildWard learns to send similar passes here instead of guessing a wrong species.")}">${t("Not in my library")}</button>
-      <button class="btn ghost" data-noise="${c.id}" title="${t("Insects, rain or electronic noise. It is left out of all counts and exports, and Listen learns to recognise it.")}">${t("Not a bat")}</button>
+      <button class="btn ghost" data-noise="${c.id}" title="${t("Insects, rain or electronic noise. It is left out of all counts, and Listen learns to recognise it.")}">${t("Not a bat")}</button>
       ${done ? `<button class="btn ghost" data-clear="${c.id}">${t("Clear labels")}</button>` : ""}
     </div></section>`;
 }

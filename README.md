@@ -19,7 +19,7 @@ Point it at a folder of recordings. It finds the bat passes, measures every call
 - Says the sound type before you label anything, for example "short constant tone, about 118 kHz, typical of leaf-nosed bats". A starting point, never an identification.
 
 **Review**
-- Quick review: one pass at a time, keyboard first. Enter to agree, `1` to `3` for the runners-up, `N` for a bat you don't have in your library, `X` for "not a bat", Ctrl+Z to undo.
+- Quick review: one pass at a time, keyboard first. Enter to agree, the number keys for the runners-up, `N` for a bat you don't have in your library, `X` for "not a bat", Ctrl+Z to undo.
 - Group review: label many similar passes at once.
 - When it is not sure of the species but is of the genus, it says the genus.
 - It checks itself: after ten labels it shows how often its suggestions matched yours in this survey.
@@ -33,12 +33,12 @@ Point it at a folder of recordings. It finds the bat passes, measures every call
 
 **Take away**, all in a folder called `WildWard results` next to your recordings
 - `report.html`: the survey on one page.
-- `activity.csv`: passes per site, night and species, next to the minutes recorded, including nights without bats.
+- `activity.csv`: passes per site, night and species, next to the minutes recorded, including nights without bats. Passes marked "not a bat" are left out, and so are those that only Listen takes for it, even if nobody has checked them. `passes.csv` has them all.
 - `passes.csv` and `calls.csv`: every pass, and the first 60 measured calls of each.
 - `occurrences.csv`: Darwin Core, the format GBIF uses. Only passes a person has identified. Check it before you publish it.
 - In Excel, open the tables with *Data, From Text/CSV*: delimiter comma, and a region with a decimal point, such as English (United States). On computers with a decimal comma, a double-click puts everything into one column. Every export writes the files anew, so save your own changes under another name.
 - Two files for [Whombat](https://mbsantiago.github.io/whombat/). They load in the `soundevent` library it is built on; not yet tried in Whombat itself.
-- If you want: copies of the identified recordings with the species written inside as [GUANO](https://github.com/riggsd/guano-spec) metadata.
+- If you want: copies of the identified WAV recordings (not of FLAC files) with the species written inside as [GUANO](https://github.com/riggsd/guano-spec) metadata.
 
 ## Install on Windows
 
@@ -68,7 +68,7 @@ python -m venv .venv
 
 **The scan** takes roughly a second for every pass it finds, so about an hour for an evening with 3,000 passes. That is on our laptop (an Intel i7 of 2023, nothing else running), older ones need longer. You can stop it and go on later.
 
-**One folder for each place**, for example `Danum\Transect 1\2026-10-24`. Listen reads the sites from the names of the folders and leaves out dates, nights and memory cards.
+**One folder for each place**, for example `Danum\Transect 1\2026-10-24`. Open the folder that holds the places, here `Danum`. The sites are named after the folders inside it, without dates, nights and memory cards. If you open `Transect 1` itself, the site stays empty. When a recording holds the serial number of the detector, the number is part of the site, so two detectors in one folder are two sites.
 
 **The first suggestions** come once Listen knows two species. Name passes of two species yourself, or click *Reference library* and give it a folder of calls you have identified. It shows percentages once it knows five species.
 
@@ -84,14 +84,14 @@ The table comes from library recordings: short, clean and identified, nearly all
 |---|---|
 | Places it knows (47 species, at most 15 recordings each) | **82%** right species, 92% right genus. On recordings from another day than the ones it learned from: 75% and 90% |
 | New places, 5 km or more from every place it learned from (38 of those species could be tested) | **45%** right species, **81%** right genus. Guessing would give 2% for the species, always naming the commonest genus 31%. |
-| The same with a bigger library, 416 more recordings from Vietnam | New places in Vietnam: **63%** right species, 92% right genus (670 recordings, 42 places). In Malaysia and Indonesia: **36%** and 78% (229 recordings, 10 places). A library helps where it comes from |
+| With a bigger library, 416 more recordings from Vietnam. The test recordings are others than in the row above, so this is not a step up from 45% | All new places: **54%** right species, 87% right genus (899 recordings, 44 places). In Vietnam 61% and 90%, in Malaysia and Indonesia 32% and 77%. On the same recordings as in the row above the score rose by 3 points, too little to count as a gain by our own rule |
 | A new place where **you have named three recordings of each species** (44 species, 11 places) | **82%** right at the first try, **94%** among the three it offers. After one recording of each: 69% and 88%. After three, on recordings from another day: 75% and 91% |
 | The same, for bats you have not named there yet | 18% and 50%. Listen to every pass before you confirm |
 | Bats flying free (28 recordings), after training mostly on caught bats: in flight tents, on release, in the hand | **4%** right species. Build your library from the way you survey |
 | Horseshoe, leaf-nosed and trident bats whose constant tone is recognised | **316 of 336** recordings (horseshoe bats 156 of 160); 4 of 236 other bats are taken for one. The rule was made on these same recordings |
 
 **First real evenings:** 45 hours from three sites in one oil palm plantation in Jambi, Sumatra, at least 600 m apart, recorded by Kevin Darras and colleagues ([2021](https://doi.org/10.1002/ece3.8356), CC BY).
-- Listen found **97%** of the 3,357 clear bat passes that experts had marked, at the right frequency. More than half of all the passes it finds there carry no mark. An AI, not a bat expert, looked at pictures of 100 of those: 82 are insects or noise, 14 look like bats nobody marked, 4 are unclear.
+- Listen found **97%** of the 3,357 clear bat passes that experts had marked, at the right frequency. That is easier than it sounds: Listen marks so much that a mark put down at random would count as found in 61% of the cases. More than half of all the passes it finds there carry no mark. An AI, not a bat expert, looked at pictures of 100 of those: 82 are insects or noise, 14 look like bats nobody marked, 4 are unclear.
 - After ten named passes of each kind from two sites it sorted the third site right in **70%** of the cases. A plain rule on the call frequency does that just as well (73%).
 - After 25 answers it ranks a bat above something else in **88%** of the cases, the best simple rule in 82%.
 
@@ -100,8 +100,8 @@ How these were measured, and what failed: [batlab](https://github.com/WildWard/b
 **Known limits**
 - It cannot tell that a bat is missing from your library, except sometimes by its frequency. It then names the closest species it knows.
 - A shown confidence is not a guarantee. On another set of 48 library recordings, most of them from places the library already held, "80% sure" was right about 60% of the time.
-- A constant tone just below the highest frequency a file can hold is not found: 93.5 to 96 kHz in a 192 kHz file, 121 to 125 kHz at 250 kHz, 124 to 128 kHz at 256 kHz. Record at 384 kHz or more where such bats live.
-- Two bats in the same pass get one label. Passes longer than 5 seconds are cut at their longest pause.
+- A constant tone just below the highest frequency a file can hold is read too low or not found at all: above 91 kHz in a 192 kHz file, above 119 kHz at 250 kHz, above 122 kHz at 256 kHz. A bat at 92 kHz in a 192 kHz file shows as 90.8 kHz when it is loud, and not at all when it is faint. Record at 384 kHz or more where such bats live.
+- Two bats in the same pass get one label. Passes longer than 5 seconds are cut at the longest pause near their middle.
 
 ## Why no ready-made species model
 

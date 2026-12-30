@@ -24,13 +24,13 @@
 **New**
 - Recordings that were saved slowed down are noticed by themselves when the file says so. Listen now reads the notes of Wildlife Acoustics recorders and of Kaleidoscope too, with time, device and position. We had fallen into that trap ourselves.
 - FLAC files, all channels of a recording, whole-night files. Files that could not be read are listed, with the reason, in the app and in the report.
-- "Not a bat": left out of all counts and exports, and learned.
-- Bats you have already named in a survey come first, and one of the three buttons is kept for a bat you have not named there yet ([batlab](https://github.com/WildWard/batlab), Tests 22 and 23).
+- "Not a bat": left out of `activity.csv`, `occurrences.csv` and the counts in the report, and learned. In `passes.csv`, `calls.csv` and the Whombat files such passes stay, marked "Not a bat".
+- A bat you have already named in a survey counts as three times as likely as one you have not, so it is offered first more often. One of the three buttons is kept for a bat you have not named there yet ([batlab](https://github.com/WildWard/batlab), Tests 22 and 23).
 - Clear calls come first in the review. Insects, rain and bats far away wait at the end.
 - Undo (Ctrl+Z), clearer group labelling, one click to agree with a group's suggestion.
 - `activity.csv`: passes per site, night and species with the recording effort. Results now go to a visible folder, `WildWard results`.
 - A wrong time-expansion setting can be corrected. Real-time files in a survey set to 10x are now read in real time, so both kinds can lie in one folder. Before, they gave wrong numbers that looked right.
-- Detector clocks on UTC can be shifted to local time. Listen says so when a survey has such recordings. Recorders in the same survey that were on local time stay as they are.
+- Detector clocks on UTC can be shifted to local time. Listen says so when a survey has such recordings. Recorders in the same survey whose files say that they ran on local time stay as they are. Files that do not say which clock they used are shifted too.
 - The review screens in Indonesian, Malay, Vietnamese, Thai and Filipino, which had been missing.
 - Scans keep their speed when the window is in the background (Windows).
 - The installer tries the app out and only then says it is done. It works for user names in any letters, repairs an app folder that was moved, and says when the Microsoft Visual C++ runtime is missing.
@@ -40,11 +40,11 @@
 
 **Fixed**
 - A pass without a clean call (insects, rain, a bat far away) no longer gets a species suggestion. Until 0.5 it could say "85%" to a strip of hiss. The best guesses are still there as small buttons.
-- Dates: the day a file was copied is no longer exported, or shown as a night, as if a bat had been recorded then. In `activity.csv` such nights are called "unknown". When you rename a recording and put the date into its name, that date counts.
+- Dates: the day a file was copied is no longer taken for the night of a recording. `occurrences.csv` leaves the date empty, `activity.csv` calls such nights "unknown", and `passes.csv` marks such a time with "file date". When you rename a recording and put the date into its name, that date counts.
 - A site is the folder that says where, not when: `October/River/2026-10-24` is the site River, `Danum/Transect 1/Night 2` is Danum / Transect 1. One detector used at two places counts as two sites when the recordings are in two folders.
 - `occurrences.csv` only takes scientific names of bats. Labels it leaves out are listed when you export.
-- A genus is called `Myotis sp.` in every table, whether a person or Listen named it. When only the genus is sure, "Agree" saves the genus. It used to save a species.
-- The hours you add to a detector's clock now count in every export. A GUANO copy is removed at the next export when you have taken its name back, and moves along with its recording. In `passes.csv`, `cluster` is now `group` and has the number you see on the screen.
+- A genus is called `Myotis sp.` in the tables and the report, whether a person or Listen named it. In `occurrences.csv` it is `Myotis` with the rank genus, as Darwin Core wants it. When only the genus is sure, "Agree" saves the genus. It used to save a species.
+- The hours you add to a detector's clock now count in every export. When you have taken a name back, press *GUANO copies* again: that removes the copy with the old name. A copy moves along with its recording. In `passes.csv`, `cluster` is now `group` and has the number you see on the screen.
 - In the review, Enter and Space press the button that has the focus, a key held down gives one label, and a name you have typed is never replaced by the suggestion. The shortcuts work with a Thai keyboard too.
 - Other web pages can no longer send commands to the running app.
 - An export with one file open in Excel writes the others and says which one to close.

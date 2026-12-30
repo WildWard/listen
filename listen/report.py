@@ -9,6 +9,7 @@ from pathlib import Path
 
 from . import names, whombat
 from .engine import Survey
+from .guano import ENOUGH_SPECIES
 
 
 def _table(path: Path, rows: list[dict], fields: list[str] | None = None, excel: bool = True) -> Path:
@@ -38,12 +39,12 @@ def shown_species(p: dict) -> str:
 
 
 def passes_table(survey: Survey) -> Path:
-    rows = []
+    rows, few = [], sum(map(names.is_taxon, survey.known_species())) < ENOUGH_SPECIES   # then every call is forced into one of them, and a percentage would be fake
     for p in survey.passes:
         m, tm, ctx, meta = p.get("measures") or {}, p.get("time") or {}, survey.context_for(p["file"]), survey.files_meta.get(p["file"], {})
         rows.append({"file": p["file"], "start_s": p["start"], "end_s": p["end"], "peak_khz": m.get("f_peak_khz", ""),
                      "species": shown_species(p), "reviewed": "yes" if p["label"] else "no",
-                     "confidence": "" if p["label"] else (p.get("genus_confidence") if p.get("genus") else p["confidence"]) or "",
+                     "confidence": "" if p["label"] or few and names.is_taxon(p["suggestion"]) else (p.get("genus_confidence") if p.get("genus") else p["confidence"]) or "",
                      "group": (p["cluster"] or 0) + 1,   # as on the screen
                      "time": tm.get("iso") or "", "time_from": tm.get("source") or "", "night": which_night(tm.get("iso"), tm.get("source")),
                      "site": survey.site_of(p["file"]) or "", "latitude": meta.get("lat", ""), "longitude": meta.get("lon", ""),
