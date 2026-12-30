@@ -41,7 +41,7 @@ def passes_table(survey: Survey) -> Path:
     rows = []
     for p in survey.passes:
         m, tm, ctx, meta = p.get("measures") or {}, p.get("time") or {}, survey.context_for(p["file"]), survey.files_meta.get(p["file"], {})
-        rows.append({"file": p["file"], "start_s": p["start"], "end_s": p["end"], "peak_khz": p["peak_khz"],
+        rows.append({"file": p["file"], "start_s": p["start"], "end_s": p["end"], "peak_khz": m.get("f_peak_khz", ""),
                      "species": shown_species(p), "reviewed": "yes" if p["label"] else "no",
                      "confidence": "" if p["label"] else (p.get("genus_confidence") if p.get("genus") else p["confidence"]) or "",
                      "group": (p["cluster"] or 0) + 1,   # as on the screen
@@ -77,10 +77,10 @@ ACTIVITY_FIELDS = ["site", "night", "species", "reviewed_passes", "suggested_pas
 def activity_rows(survey: Survey) -> list[dict]:
     """Passes per site, night and species, next to how much was recorded: what a survey report needs. A night with
     recordings and no bats gets a row too. Passes marked as not a bat are left out."""
-    effort, seen, shift = {}, {}, float(survey.context.get("survey", {}).get("clock_h") or 0)
+    effort, seen = {}, {}
     for rel, info in survey.files.items():
         if info.get("start"):
-            start = (datetime.fromisoformat(info["start"]) + timedelta(hours=shift)).isoformat()   # the same clock as the passes
+            start = (datetime.fromisoformat(info["start"]) + timedelta(hours=survey.hours_for(rel))).isoformat()   # the same clock as the passes
             key = (survey.site_of(rel) or "", which_night(start, info.get("source")))
             e = effort.setdefault(key, [0, 0.0])
             e[0], e[1] = e[0] + 1, e[1] + (info.get("seconds") or 0) / 60

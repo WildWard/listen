@@ -19,6 +19,7 @@ from . import calls as callmod, detect, embed, metadata, names
 
 CACHE = ".wildward-reference.npz"
 VERSION = "v8"     # raise when calls are measured differently, so libraries are learned again
+PART = 200         # call windows that are kept in memory at a time
 
 
 def _cache_places(library: Path) -> list[Path]:
@@ -72,9 +73,16 @@ def build(library: Path, time_expansion: int = 1, progress=print, max_passes_per
         progress(f"Reference library loaded from cache: {len(known['species'])} species")
         return known
     species_dirs, signature = _species_dirs(library), _signature(library, time_expansion)
-    X, labels, files, feats, skipped, n_windows = [], [], [], [], 0, 0
+    X, labels, files, feats, skipped, windows, owner = [], [], [], [], 0, [], []
+
+    def take():   # the windows so far become one mean per pass, so a big library needs little memory
+        if windows:
+            W, o = embed.embed(windows), np.array(owner)
+            X.extend(W[o == i].mean(axis=0) for i in sorted(set(owner)))
+            windows.clear(), owner.clear()
+
     for d in species_dirs:
-        te, windows, owner = _te_for(d, time_expansion), [], []
+        te = _te_for(d, time_expansion)
         for f in _recordings(d):
             try:
                 rec = detect.Recording(f, detect.slowed(f, metadata.read(f).get("time_expansion"), te))
@@ -91,10 +99,9 @@ def build(library: Path, time_expansion: int = 1, progress=print, max_passes_per
                     files.append(f"{d.name}/{f.name}")
             except Exception:
                 skipped += 1
-        if windows:   # one species at a time, so a big library needs little memory
-            W, o = embed.embed(windows), np.array(owner)
-            X += [W[o == i].mean(axis=0) for i in sorted(set(owner))]
-            n_windows += len(windows)
+            if len(windows) > PART:
+                take()
+        take()
         progress(f"reference: read {d.name}")
     if not labels:
         raise ValueError("No bat calls found in the reference library. Check the folder layout and time-expansion factor.")

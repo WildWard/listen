@@ -18,6 +18,7 @@
   --taxon: "Newsreader", Georgia, "Times New Roman", serif;
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html { color-scheme: dark; }
 body { margin: 0; background: var(--ink); color: var(--moon); font: 15px/1.5 var(--body); font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
 button, input, select { font: inherit; color: inherit; }
@@ -171,6 +172,8 @@ table.sum { border-collapse: collapse; width: 100%; }
 table.sum td, table.sum th { border-bottom: 1px solid var(--rule); padding: 10px 8px; text-align: left; }
 table.sum th { font: 500 13px var(--body); color: var(--mist); }
 #toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: var(--moon); color: var(--ink); border-radius: 12px; padding: 12px 18px; display: none; max-width: 90vw; box-shadow: 0 10px 40px rgba(0,0,0,.5); }
+#toast.up { bottom: auto; top: 104px; width: max-content; max-width: min(820px, 92vw); }   /* what a survey says when it opens: not over the answer buttons */
+.start p.unusual { margin: 10px 0 14px; }
 
 @media (max-width: 900px) {
   .hrow, .tabrow, main { padding-left: 16px; padding-right: 16px; }
@@ -382,8 +385,14 @@ async function loadSurvey() {
   if (!survey.passes.length && view === "quick") view = "todo";
   undo.length = 0;
   render();
-  if (survey.notice) toast(tr(survey.notice), 12000);
+  if (survey.notice) toast(tr(survey.notice), 12000, null, true);
+  else if (onUtc()) toast(onUtc(), 20000, { text: t("Sites & nights"), go: () => { view = "season"; render(); } }, true);
 }
+
+// the detector's clock ran on UTC and nobody has said yet how many hours to add: until then nights and hours are wrong
+const onUtc = () => survey.utc_files && !(survey.context || {}).clock_h ? t("{0} recordings carry UTC time. For local time add 7 in Indonesia (west), Thailand and Vietnam, 8 in Malaysia, Singapore and the Philippines, 1 or 2 in Hungary.", survey.utc_files) : "";
+// colours for the kinds of bats in a chart; when there are more kinds than colours, the rarer ones share a grey
+const colours = (groups, total) => { const top = [...groups].sort((a, b) => total(b) - total(a)).slice(0, COLORS.length); return g => COLORS[top.indexOf(g)] || "#77857d"; };
 
 // the survey as the server has it now, with the labels that are still on their way to it
 function arrived(res) {
@@ -392,8 +401,8 @@ function arrived(res) {
   for (const [pid, l] of Q.pending) survey.passes[pid].label = l;
 }
 
-function toast(msg, ms = 4500, button) {
-  const box = $("#toast");
+function toast(msg, ms = 4500, button, up) {
+  const box = $("#toast"); box.className = up ? "up" : "";
   box.textContent = msg; box._go = button && button.go;
   if (button) { const b = document.createElement("button"); b.className = "undo"; b.textContent = button.text; b.onclick = () => { box.style.display = "none"; button.go(); }; box.append(b); }
   box.style.display = "block"; clearTimeout(box._h); box._h = setTimeout(() => box.style.display = "none", ms);
@@ -707,7 +716,7 @@ function groupHtml(c) {
   const ms = ps.map(p => p.measures).filter(m => m && m.f_char_khz);
   const fc = median(ms.map(m => m.f_char_khz)), dur = median(ms.map(m => m.duration_ms));
   const shown = expanded.has(c.id) ? ps : ps.slice(0, 8);
-  const aim = groupAim(c), n = survey.known_species.length;
+  const aim = groupAim(c), n = survey.known_species.length, says = sureGenus(ps, conf) || sug;
   return `<section class="cluster ${done ? "done" : ""}" aria-label="${t("Group {0}", c.id + 1)}">
     <div class="chead"><h2>${t("Group {0}", c.id + 1)}</h2>
       <span class="meta">${t("{0} passes", ps.length)}${ms.length ? ` · ${t("calls around {0} kHz, {1} ms", fc.toFixed(1), dur.toFixed(1))}` : ""}</span>
@@ -721,11 +730,19 @@ function groupHtml(c) {
     <div class="labelrow">
       <input type="text" list="species" placeholder="${t("Species or genus, e.g. Hipposideros larvatus")}" aria-label="${t("Label for group {0}", c.id + 1)}" data-input="${c.id}" value="${esc(lab || "")}">
       <button class="btn" data-label="${c.id}">${aim.length === 1 ? t("Label 1 pass") : t("Label {0} passes", aim.length)}</button>
-      ${sug && !done && isName(sug) && n >= 2 ? `<button class="btn ghost" data-agree="${c.id}" data-name="${esc(sug)}">${t("Agree: {0}", `<i class="tx">${esc(sug)}</i>`)}</button>` : ""}
+      ${sug && !done && isName(sug) && n >= 2 ? `<button class="btn ghost" data-agree="${c.id}" data-name="${esc(says)}">${t("Agree: {0}", `<i class="tx">${esc(says)}</i>`)}</button>` : ""}
       <button class="btn ghost" data-unknown="${c.id}" title="${t("For bats that aren't in your library. WildWard learns to send similar passes here instead of guessing a wrong species.")}">${t("Not in my library")}</button>
       <button class="btn ghost" data-noise="${c.id}" title="${t("Insects, rain or electronic noise. It is left out of all counts and exports, and Listen learns to recognise it.")}">${t("Not a bat")}</button>
       ${done ? `<button class="btn ghost" data-clear="${c.id}">${t("Clear labels")}</button>` : ""}
     </div></section>`;
+}
+
+// the genus, when only that is sure: then the tag names it, and "Agree" saves no more than that
+function sureGenus(ps, conf) {
+  const open = ps.filter(p => !p.label), counts = {};
+  open.filter(p => p.genus).forEach(p => { counts[p.genus] = (counts[p.genus] || 0) + 1; });
+  const g = topKey(counts);
+  return conf < 0.7 && counts[g] * 2 >= open.length && survey.known_species.length >= 5 ? g : null;
 }
 
 // which passes a group button changes: the ticked ones without a label, or all ticked ones once every pass has one
@@ -752,11 +769,8 @@ function sugTag(sug, conf, ps) {
   const n = (survey.known_species || []).length;
   if (n < 5) return `<span class="tag sug" title="${t("The model can only pick between species it knows")}">${t("closest of the {0} species it knows: {1}", n, esc(sug))}</span>`;
   // unsure of the species but sure of the genus: say the genus instead of a likely-wrong species
-  const open = ps.filter(p => !p.label), counts = {};
-  open.filter(p => p.genus).forEach(p => { counts[p.genus] = (counts[p.genus] || 0) + 1; });
-  const g = topKey(counts);
-  const gs = open.filter(p => p.genus && p.genus === g);
-  if (conf < 0.7 && g && gs.length * 2 >= open.length)
+  const g = sureGenus(ps, conf), gs = ps.filter(p => !p.label && p.genus === g);
+  if (g)
     return `<span class="tag sug" title="${t("Not sure of the species, but sure of the genus.")} ${t("Best species guess: {0} ({1}%)", esc(sug), (conf * 100).toFixed(0))}">${t("probably {0} (genus)", `<i class="tx">${esc(g)}</i>`)} · ${(mean(gs.map(p => p.genus_confidence)) * 100).toFixed(0)}%</span>`;
   return `<span class="tag sug" title="${t("Model suggestion, not reviewed")}">${t("suggested: {0}", `<i class="tx">${esc(sug)}</i>`)} · ${(conf * 100).toFixed(0)}%${conf < 0.7 ? " " + t("(unsure)") : ""}</span>`;
 }
@@ -781,7 +795,7 @@ function nightHtml() {
   // order hours from noon to noon so a night reads left to right
   const used = [...Array(24).keys()].map(h => (h + 12) % 24).filter(h => act[h]);
   const groups = [...new Set(Object.values(act).flatMap(o => Object.keys(o)))];
-  const col = g => COLORS[groups.indexOf(g) % COLORS.length];
+  const col = colours(groups, g => Object.values(act).reduce((s, o) => s + (o[g] || 0), 0));
   const max = Math.max(...Object.values(act).map(o => Object.values(o).reduce((s, v) => s + v, 0)));
   const W = 760, H = 220, bw = Math.max(14, Math.min(40, (W - 40) / Math.max(used.length, 1) - 6));
   let x = 30, bars = "";
@@ -871,7 +885,7 @@ function seasonHtml() {
     const sy = la => H - pad - (H - 2 * pad) * (la - la0) / span;
     const maxP = Math.max(1, ...located.map(s => s.passes));
     const dots = located.map(s => `<g><circle cx="${sx(s.lon).toFixed(1)}" cy="${sy(s.lat).toFixed(1)}" r="${(6 + 14 * Math.sqrt(s.passes / maxP)).toFixed(1)}" style="fill:var(--sage);fill-opacity:.75"><title>${esc(s.id)}: ${t("{0} passes", s.passes)}</title></circle>
-      <text x="${(sx(s.lon) + 12).toFixed(1)}" y="${(sy(s.lat) - 12).toFixed(1)}" style="fill:var(--moon)" font-size="22">${esc(String(s.id).slice(-6))}</text></g>`).join("");
+      <text x="${(sx(s.lon) + 12).toFixed(1)}" y="${(sy(s.lat) - 12).toFixed(1)}" style="fill:var(--moon)" font-size="22">${esc(String(s.id).length > 22 ? String(s.id).slice(0, 21) + "…" : String(s.id))}</text></g>`).join("");
     const km = (span * 111).toFixed(span * 111 < 10 ? 1 : 0);
     out += `<section class="panel"><h2>${t("Detector sites")}</h2>
       <p class="hint">${t("From GPS positions stored in the recordings (GUANO metadata). Dot size = bat passes. The area shown is about {0} km across. Works offline, no map tiles.", km)}</p>
@@ -885,7 +899,7 @@ function seasonHtml() {
   }
   if (nights.length) {
     const groups = [...new Set(nights.flatMap(n => Object.keys(n.groups)))];
-    const col = g => COLORS[groups.indexOf(g) % COLORS.length];
+    const col = colours(groups, g => nights.reduce((s, n) => s + (n.groups[g] || 0), 0));
     const max = Math.max(...nights.map(n => n.passes)), W = 760, H = 220;
     const bw = Math.max(6, Math.min(40, (W - 40) / nights.length - 4));
     let x = 30, bars = "";
@@ -947,7 +961,8 @@ function showExported(r) {
   const row = (file, text) => `<tr><td><b>${file}</b></td><td>${text}</td></tr>`;
   $("#main").innerHTML = `<section class="start"><h2>${t("Exported")}</h2>
     ${(r.problems || []).map(p => `<p class="unusual" role="alert">${esc(tr(p))}</p>`).join("")}
-    <p class="hint">${t("Everything is in the folder {0}, next to your recordings.", `<b>${esc(r.folder)}</b>`)}</p>
+    ${onUtc() ? `<p class="unusual" role="alert">${onUtc()} <button class="more" data-view="season">${t("Sites & nights")}</button></p>` : ""}
+    <p class="hint">${t("Everything is in the folder {0}, next to your recordings.", `<b>${esc(r.folder)}</b>`)} ${t("The files are written anew with every export. Save your own changes under another name.")}</p>
     ${(r.left_out || []).length ? `<p class="hint">${t("Not in occurrences.csv, because Listen does not know them as scientific names of bats: {0}", r.left_out.map(esc).join(", "))}</p>` : ""}
     <table class="sum" style="margin:18px 0">
       ${r.report ? row("report.html", t("The survey on one page")) : ""}
@@ -956,6 +971,7 @@ function showExported(r) {
       ${r.calls ? row("calls.csv", t("Every measured call")) : ""}
       ${r.occurrences ? row("occurrences.csv", t("{0} identified passes in Darwin Core, for GBIF", r.n_occurrences ?? 0)) : ""}
       ${r.whombat ? row("whombat_*.json", t("For the annotation tool Whombat")) : ""}</table>
+    <p class="hint">${t("In Excel, open the tables with Data, From Text/CSV: delimiter comma, and a region with a decimal point, such as English (United States).")}</p>
     <p style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="openRes">${t("Open the folder")}</button><button class="btn ghost" id="backRes">${t("Back to review")}</button></p></section>`;
   $("#openRes").onclick = () => post("/api/open_results");
   $("#backRes").onclick = render;

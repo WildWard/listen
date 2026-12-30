@@ -36,6 +36,7 @@ if (-not (Test-Path $Uv)) {
     Remove-Item $zip
 }
 
+$env:UV_PYTHON_PREFERENCE = "only-managed"   # its own Python, never one that somebody may remove or replace later
 if (-not (Runs $Py)) {   # not there yet, or the app folder was moved and it still looks for the old place
     Step "Setting up a private Python 3.12"
     & $Uv venv $Venv --python 3.12 --allow-existing   # keeps the packages that are already there

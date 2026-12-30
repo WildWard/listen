@@ -18,7 +18,7 @@ from collections import Counter
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from . import __version__, names
+from . import __version__, engine, names
 
 VERSION_KEY = "GUANO|Version"
 MULTILINE = {"Note"}                      # fields whose line breaks are written as the two characters \n
@@ -177,7 +177,7 @@ def fields_for(survey, rel: str, existing: dict[str, str], sure: float = 0.7) ->
             if not p["label"] and names.is_taxon(p.get("suggestion")) and (p.get("confidence") or 0) >= sure
             and not p.get("misfit") and not p.get("unusual")]   # there Listen itself says: the frequency does not fit
     meta = survey.files_meta.get(rel, {})
-    hours = float(survey.context.get("survey", {}).get("clock_h") or 0)   # what the user adds to the detector's clock
+    hours = survey.hours_for(rel)   # what the user adds to the detector's clock
     ctx = survey.context_for(rel)
     up = {"Species Manual ID": _by_count(manual)}
     if auto and sum(map(names.is_taxon, survey.known_species())) >= ENOUGH_SPECIES:
@@ -218,6 +218,9 @@ def export_labelled(survey) -> dict:
         src = survey.folder / rel
         if src.suffix.lower() != ".wav":
             skipped.append({"file": rel, "reason": "GUANO lives inside WAV files, so there is no copy of this one"})
+            continue
+        if src.is_file() and engine._another(src, survey.files.get(rel, {}), look=True):   # its name must never go into another bat's recording
+            skipped.append({"file": rel, "reason": "another recording has this name now. Open the survey again to read it"})
             continue
         try:
             write_copy(src, out_dir / rel, fields_for(survey, rel, read_fields(src)))

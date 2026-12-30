@@ -106,8 +106,10 @@ class Recording:
 
 
 def slowed(path: Path, says: int | None, default: int) -> int:
-    """How many times slower this file was saved: what the file says about itself if that can be true, else what the user set."""
-    return says if says and MIN_SR <= sf.info(path).samplerate * says <= MAX_SR else max(1, int(default or 1))
+    """How many times slower this file was saved: what the file says about itself if that can be true, else what the user set. A file
+    at 384 kHz was not slowed down ten times, whatever the setting says: read like that, it gives wrong numbers that look right."""
+    sr, te = sf.info(path).samplerate, max(1, int(default or 1))
+    return says if says and MIN_SR <= sr * says <= MAX_SR else te if sr * te <= MAX_SR else 1
 
 
 def load(path: Path, time_expansion: int = 1, channel: int = 0) -> np.ndarray:

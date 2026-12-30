@@ -43,7 +43,6 @@ def build(survey) -> tuple[dict, dict, list[str]]:
     """(dataset, annotation project) as plain dictionaries in AOEF, and the recordings that can no longer be opened."""
     name = survey.folder.name
     now = datetime.now().isoformat(timespec="seconds")
-    shift = timedelta(hours=float(survey.context.get("survey", {}).get("clock_h") or 0))
     tags: dict[tuple[str, str], int] = {}
 
     def tag_id(kv: tuple[str, str]) -> int:
@@ -67,7 +66,7 @@ def build(survey) -> tuple[dict, dict, list[str]]:
                 rec["time_expansion"] = float(te)
             meta = survey.files_meta.get(rel, {})
             if meta.get("time"):
-                t = (datetime.fromisoformat(meta["time"]) + shift).isoformat()
+                t = (datetime.fromisoformat(meta["time"]) + timedelta(hours=survey.hours_for(rel))).isoformat()
                 rec["date"], rec["time"] = t[:10], t[11:19]
             if "lat" in meta:
                 rec["latitude"], rec["longitude"] = meta["lat"], meta["lon"]

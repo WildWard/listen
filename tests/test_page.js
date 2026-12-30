@@ -528,6 +528,35 @@ const TESTS = {
     assert(shown.length >= 2 && !named.has(shown.at(-1)), shown.join());
   },
 
+  async agree_saves_the_genus_when_only_that_is_sure({ page, disk }) {
+    page.run(`survey.known_species = ["Myotis muricola", "Hipposideros larvatus", "Rhinolophus affinis", "Kerivoula papillosa", "Taphozous melanopogon"];
+      survey.passes.forEach(p => { if (!p.label) Object.assign(p, { suggestion: "Rhinolophus affinis", confidence: .5, genus: "Rhinolophus", genus_confidence: .9 }); })`);
+    page.click(page.$('[data-view="todo"]')); assert(/probably Rhinolophus \(genus\)/.test(page.text), page.text.slice(0, 400));
+    page.click("Agree: Rhinolophus"); await page.idle(); assert(disk().includes("Rhinolophus") && !disk().includes("Rhinolophus affinis"), disk().join());
+  },
+
+  async a_clock_on_utc_is_said_before_anybody_exports({ page }) {
+    const says = /3 recordings carry UTC time/, ctx = {};
+    page.win.fetch = async (url, o) => {   // the server's survey, as if three recordings were on UTC
+      const r = await page.fetch(url, o); if (url !== "/api/survey") return r;
+      const s = await r.json(); return { status: 200, json: async () => ({ ...s, utc_files: 3, context: { ...s.context, survey: ctx, ...ctx }, notice: null }) };
+    };
+    await page.run("loadSurvey()"); assert(says.test(page.message), page.message);
+    page.click("Export"); await page.idle(); assert(/activity\.csv/.test(page.text) && says.test(page.text), page.text);
+    page.click("Sites & nights", page.$("#main")); assert.strictEqual(page.run("view"), "season");
+    ctx.clock_h = 7; page.$("#toast").style.display = "none"; await page.run("loadSurvey()"); assert(!says.test(page.message), page.message);
+    page.click("Export"); await page.idle(); assert(/activity\.csv/.test(page.text) && !says.test(page.text));
+  },
+
+  async more_kinds_than_colours_share_a_grey({ page }) {
+    const got = page.run(`(() => { const n = [..."abcdefghijkl"], c = colours(n, g => n.indexOf(g)); return n.map(c); })()`);
+    assert(new Set(got.slice(4)).size === 8 && new Set(got.slice(0, 4)).size === 1 && !got.slice(4).includes(got[0]), got.join());   // the rarest four share one
+  },
+
+  async what_is_hidden_is_hidden({ page }) {   // a display of its own on an element beats the browser's rule for [hidden]
+    assert(/\[hidden\] *\{ *display: *none *!important/.test(fs.readFileSync(path.join(ROOT, "listen", "ui", "index.html"), "utf8")));
+  },
+
   async files_that_were_not_read_are_counted_in_the_header({ page }) {
     assert(/2 files not read/.test(page.$("#folder").textContent), page.$("#folder").textContent);
     page.click("2 files not read"); assert(/a\.mp3\.mp3 files cannot be read yet/.test(page.text) && /b\.wav/.test(page.text), page.text);

@@ -39,7 +39,7 @@ class App:
 
     def open(self, folder: str, te: int | None, rescan: bool) -> dict:
         """te None: what the survey was read with, or real time for a new one."""
-        path = Path(folder).expanduser()
+        path = Path(folder := folder.strip().strip('"')).expanduser()
         if not folder or not path.is_dir():
             return {"error": f"Folder not found: {folder}"}
         with self.opening:   # two quick clicks must not start two scans
@@ -70,10 +70,7 @@ class App:
                 survey.notice = f"This survey was last opened on the computer {elsewhere}. If it is still open there, close it there first, or one of you overwrites the other's labels."
             if not again and not news and not left and not survey.relearn:
                 self.state, self.log = "ready", [f"Opened saved results for {path}"]
-                if n := survey.changed():
-                    survey.notice = survey.notice or f"{n} recordings have changed since they were read. Read every recording again to update them; your labels are kept."
-                if n := survey.missing():
-                    survey.notice = survey.notice or f"{n} recordings of this survey are no longer in the folder. Their passes still count. Read every recording again to leave them out."
+                self._tell(survey)
                 return {"ok": True}
             self.state = "scanning"
             self.log = [f"Scanning {path}"] if again else [f"{len(news)} new recordings found, scanning only those"] if news or left else [f"Opening {path}"]
@@ -91,10 +88,13 @@ class App:
                     survey.scan(progress=self.progress, again=again, report=self._report, te=te if again else None)
                 if survey.stop:   # what was there before is still on disk, untouched
                     fresh = Survey(path, te or 1)
+                    if fresh.passes and not again:
+                        fresh.notice = f"The scan was stopped. {len(fresh.pending())} new recordings are not in these results yet. Open the folder again and it goes on where it was."
                     self.survey = fresh if fresh.passes else None
                     self.progress("Scan stopped. Open the folder again and it goes on where it was.")
                     self.state = "ready" if fresh.passes else "error"
                 else:
+                    self._tell(survey)
                     self.state = "ready"
             except Exception as e:  # show the problem in the browser instead of dying silently
                 self.progress(f"Scan failed: {e}")
@@ -111,6 +111,14 @@ class App:
 
         threading.Thread(target=run, daemon=True).start()
         return {"ok": True}
+
+    @staticmethod
+    def _tell(survey: Survey) -> None:
+        """What the user should know about the recordings of a survey, unless there is something more important to say."""
+        if n := survey.changed():
+            survey.notice = survey.notice or f"{n} recordings were replaced by others while this survey was open. Open it again to read them."
+        if n := survey.missing():
+            survey.notice = survey.notice or f"{n} recordings of this survey are no longer in the folder. Their passes still count. Read every recording again to leave them out."
 
     def _report(self, done: int, total: int, left: float) -> None:
         self.progress_now = {"done": done, "total": total, "seconds_left": round(left)}
@@ -162,13 +170,16 @@ class App:
 
     def _release(self) -> None:
         if self.claimed:
-            self.claimed.unlink(missing_ok=True)
+            try:
+                self.claimed.unlink(missing_ok=True)
+            except OSError:   # the memory card was taken out
+                pass
             self.claimed = None
 
     def learn_reference(self, folder: str, te: int) -> dict:
         if not self.survey or self.state != "ready":
             return {"error": "Open a survey first."}
-        path = Path(folder).expanduser() if folder else None
+        path = Path(folder := folder.strip().strip('"')).expanduser() if folder else None
         if path is not None and not path.is_dir():
             return {"error": f"Folder not found: {folder}"}
         survey = self.survey
@@ -191,7 +202,7 @@ class App:
         """Run the optional BSG-BAT second opinion in the background (or forget it with an empty folder)."""
         if not self.survey or self.state != "ready":
             return {"error": "Open a survey first."}
-        path = Path(folder).expanduser() if folder else None
+        path = Path(folder := folder.strip().strip('"')).expanduser() if folder else None
         if path is not None and not path.is_dir():
             return {"error": f"Folder not found: {folder}"}
         survey = self.survey

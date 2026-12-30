@@ -4,6 +4,7 @@ Run with:  python -m pytest tests      or      python tests/test_exports.py
 """
 import csv
 import json
+import os
 import re
 import struct
 import sys
@@ -242,6 +243,18 @@ def test_a_copy_goes_when_its_name_is_taken_back():
 
 
 # ---------- names and tables ----------
+
+def test_copies_go_with_their_recordings():
+    from test_scan import folder, scan
+    d = folder(("a.wav", dict(bats=[(.5, 50)])), ("b.wav", dict(bats=[(.5, 90)]))); s = scan(d); s.label([0], "Myotis muricola"); s.label([1], "Hipposideros larvatus"); copies = d / "WildWard results" / "GUANO copies"; guano.export_labelled(s)
+    said = lambda: {p.relative_to(copies).as_posix(): guano.read_fields(p)["Species Manual ID"] for p in copies.rglob("*.wav")}
+    (d / "a.wav").rename(d / "c"); (d / "b.wav").rename(d / "a.wav"); (d / "c").rename(d / "b.wav"); os.utime(d / "a.wav", (1, 1)); s = Survey(d); s.follow_moves(); assert said() == {"a.wav": "Hipposideros larvatus", "b.wav": "Myotis muricola"}
+    (d / "River").mkdir(); (d / "b.wav").rename(d / "River" / "b.wav"); s = Survey(d); s.follow_moves(); assert said() == {"a.wav": "Hipposideros larvatus", "River/b.wav": "Myotis muricola"}
+    if os.name == "nt":   # the same folder in another spelling is the same folder
+        (d / "River").rename(d / "RIVER"); s = Survey(d); s.follow_moves(); assert guano.export_labelled(s)["removed"] == 0 and len(said()) == 2
+    x, sr = sf.read(d / "a.wav"); sf.write(d / "a.wav", x[::-1], sr, subtype="PCM_16"); s = scan(d); s.label([p["id"] for p in s.passes if p["file"] == "a.wav"], "Kerivoula papillosa"); guano.export_labelled(s)
+    assert sorted((n.split(" ")[0], x) for n, x in said().items() if n.startswith("a")) == [("a", "Hipposideros larvatus"), ("a.wav", "Kerivoula papillosa")], said()   # the old copy is all that is left of that bat
+
 
 def test_a_genus_has_one_name_in_every_table():
     d = Path(tempfile.mkdtemp()); make_wav(d / "a.wav")

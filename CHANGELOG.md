@@ -1,22 +1,24 @@
 # Changes
 
-## 0.6.0 (30 December 2026)
+## 0.6.0 (31 December 2026)
 
 **Your work is safe now**
 - Scanning again keeps your labels (until 0.5 it deleted them). Labels that find no pass, because a setting was wrong for example, are kept and tried again next time. A copy of the survey is made first.
 - New recordings in a folder are found and added without touching the rest. A file that was still being copied is tried again.
 - Saving can no longer destroy a survey when the computer crashes or the disk is full.
-- Recordings that were moved or renamed keep their passes and labels. A new memory card with the same file names gets none of the old ones. A folder that is spelled differently (river, River) or a survey made on a Mac is still the same survey.
+- A recording is recognised by its sound. Moved or renamed, it keeps its passes, labels and notes, also when another program has written into the file. A new memory card with the same file names gets none of the old labels: its recordings are read as new ones, and Listen says so. A folder that is spelled differently (river, River) or a survey made on a Mac is still the same survey.
 - A damaged file can no longer lock a survey, and when a scan fails, the saved survey stays open.
+- A file that another program was using is tried again the next time. A full disk stops the scan and costs nothing.
 - A scan that was stopped or crashed goes on where it was. There is a Stop button, a progress bar and the time left.
 - The same survey cannot be open in two windows, where one would overwrite the other.
 - Labels given just before the window is closed are saved. The last ones could be lost while Listen was still learning.
 
-**Measurements corrected.** If you measured calls with an older version, scan again:
+**Measurements corrected.** If you measured calls with an older version, scan again. Listen reminds you when you open such a survey:
 - 192 kHz recordings: frequencies could be read from a mirror image above 96 kHz.
 - Echoes were counted as calls. In our field recordings a bat pass typically showed twice as many calls as it does now, and they looked far too short. If you use call counts, durations or intervals from older versions, scan again.
 - Recordings with stretches of digital silence, as trigger recorders write them, lost all their passes.
 - Bats that call most of the time (horseshoe bats close to the microphone) lost their constant tone.
+- `peak_khz` in `passes.csv` is now the peak frequency of the measured calls. It was a rough value from the search for passes.
 - Bats with a constant tone: the characteristic frequency is now that tone. Before, it could come from the sweep after it. Horseshoe bats whose call rises into its tone are no longer taken for vesper bats (constant tone recognised in 316 of 336 library recordings, 246 in version 0.5; horseshoe bats 156 of 160, 91 before).
 
 **New**
@@ -27,20 +29,22 @@
 - Clear calls come first in the review. Insects, rain and bats far away wait at the end.
 - Undo (Ctrl+Z), clearer group labelling, one click to agree with a group's suggestion.
 - `activity.csv`: passes per site, night and species with the recording effort. Results now go to a visible folder, `WildWard results`.
-- A wrong time-expansion setting can be corrected. Detector clocks on UTC can be shifted to local time.
+- A wrong time-expansion setting can be corrected. Real-time files in a survey set to 10x are now read in real time, so both kinds can lie in one folder. Before, they gave wrong numbers that looked right.
+- Detector clocks on UTC can be shifted to local time. Listen says so when a survey has such recordings. Recorders in the same survey that were on local time stay as they are.
 - The review screens in Indonesian, Malay, Vietnamese, Thai and Filipino, which had been missing.
 - Scans keep their speed when the window is in the background (Windows).
 - The installer tries the app out and only then says it is done. It works for user names in any letters, repairs an app folder that was moved, and says when the Microsoft Visual C++ runtime is missing.
-- The window remembers your language and whether passes play by themselves.
+- The window remembers your language and whether passes play by themselves, and opens at full size on small screens. When Microsoft's WebView2 is missing, Listen says so instead of showing an empty window.
+- Listen says when the disk with your reference library is not connected.
 - A new look, and optional second opinion from BSG-BAT for European bats.
 
 **Fixed**
 - A pass without a clean call (insects, rain, a bat far away) no longer gets a species suggestion. Until 0.5 it could say "85%" to a strip of hiss. The best guesses are still there as small buttons.
-- Dates: the day a file was copied is no longer exported as the day a bat was recorded. In `activity.csv` such nights are called "unknown".
-- A site is the folder that says where, not when: `October/River/2026-10-24` is the site River. One detector used at two places counts as two sites when the recordings are in two folders.
+- Dates: the day a file was copied is no longer exported, or shown as a night, as if a bat had been recorded then. In `activity.csv` such nights are called "unknown". When you rename a recording and put the date into its name, that date counts.
+- A site is the folder that says where, not when: `October/River/2026-10-24` is the site River, `Danum/Transect 1/Night 2` is Danum / Transect 1. One detector used at two places counts as two sites when the recordings are in two folders.
 - `occurrences.csv` only takes scientific names of bats. Labels it leaves out are listed when you export.
-- A genus is called `Myotis sp.` in every table, whether a person or Listen named it.
-- The hours you add to a detector's clock now count in every export. A GUANO copy is removed at the next export when you have taken its name back. In `passes.csv`, `cluster` is now `group` and has the number you see on the screen.
+- A genus is called `Myotis sp.` in every table, whether a person or Listen named it. When only the genus is sure, "Agree" saves the genus. It used to save a species.
+- The hours you add to a detector's clock now count in every export. A GUANO copy is removed at the next export when you have taken its name back, and moves along with its recording. In `passes.csv`, `cluster` is now `group` and has the number you see on the screen.
 - In the review, Enter and Space press the button that has the focus, a key held down gives one label, and a name you have typed is never replaced by the suggestion. The shortcuts work with a Thai keyboard too.
 - Other web pages can no longer send commands to the running app.
 - An export with one file open in Excel writes the others and says which one to close.

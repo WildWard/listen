@@ -27,13 +27,34 @@ class WindowApi:
         return res[0] if res else None
 
 
+def small_screen() -> bool:
+    """Would the window at its normal size stick out behind the taskbar? Then it opens maximised."""
+    if sys.platform != "win32":
+        return False
+    import ctypes
+    from ctypes import wintypes
+    r, user = wintypes.RECT(), ctypes.windll.user32
+    try:
+        user.SystemParametersInfoW(0x30, 0, ctypes.byref(r), 0)   # the screen without the taskbar
+        scale = user.GetDpiForSystem() / 96
+    except (OSError, AttributeError):   # an older Windows
+        return False
+    return (r.right - r.left) / scale < 1290 or (r.bottom - r.top) / scale < 900
+
+
 def run_window(url: str, server, app) -> None:
     """A native desktop window around the local page (WebView2 on Windows, WebKit on macOS)."""
     import webview
     from webview.dom import DOMEventHandler
 
+    if sys.platform == "win32":
+        from webview.platforms import winforms
+        if not winforms.is_chromium:   # it would open an empty window and say nothing
+            say_it_failed("Microsoft's WebView2, which draws the window, is missing on this computer. Install it from\n"
+                          "https://go.microsoft.com/fwlink/p/?LinkId=2124703\nand start WildWard Listen again.")
+            sys.exit(1)
     api = WindowApi()
-    window = webview.create_window("WildWard Listen", url, js_api=api, width=1280, height=860, min_size=(420, 520),
+    window = webview.create_window("WildWard Listen", url, js_api=api, width=1280, height=860, min_size=(420, 520), maximized=small_screen(),
                                    background_color="#0a1510", text_select=True)
     api._window = window
 

@@ -251,6 +251,17 @@ def test_a_stopped_or_crashed_scan_goes_on():
     assert np.allclose(s.emb, fresh.emb) and not (d / ".wildward" / "scan").exists()
 
 
+def test_recordings_moved_while_a_scan_is_stopped_count_once():
+    d = folder(*((f"n{i}.wav", dict(bats=[(.5, 40 + 7 * i)], seed=i)) for i in range(5))); s = engine.Survey(d)
+    s.scan(progress=lambda m: None, report=lambda n, total, left: setattr(s, "stop", n == 3)); (d / "River").mkdir()
+    for f in list(d.glob("*.wav")): f.rename(d / "River" / f.name)
+    s = scan(d); assert sorted(p["file"] for p in s.passes) == [str(Path("River") / f"n{i}.wav") for i in range(5)] and len(s.emb) == 5, [p["file"] for p in s.passes]
+    want = {p["file"]: p["measures"]["f_char_khz"] for p in s.passes}; assert all(abs(want[str(Path("River") / f"n{i}.wav")] - (40 + 7 * i)) < 1.5 for i in range(5)), want
+    fresh = folder(*((f"n{i}.wav", dict(bats=[(.5, 40 + 7 * i)], seed=i)) for i in range(5))); f = scan(fresh)   # every pass has its own picture, not its neighbour's
+    pics = {p["file"]: (f.media / f"{p['id']}.png").read_bytes() for p in f.passes}; assert len(set(pics.values())) == 5
+    assert all((s.media / f"{p['id']}.png").read_bytes() == pics[Path(p["file"]).name] for p in s.passes)
+
+
 def test_a_broken_save_falls_back_to_the_copy_before():
     d = folder(("a.wav", dict(bats=[(.5, 50), (1.9, 90)])))
     s = scan(d); s.label([0], "Myotis muricola"); s.label([1], "Hipposideros larvatus")
@@ -611,11 +622,156 @@ def test_a_folder_spelled_differently_is_the_same_folder():
 
 
 def test_a_new_card_with_the_same_file_names_gets_no_old_labels():
+    """Not even a bat at the same second with the same frequency: it is another recording."""
     d = folder(("M00001.wav", dict(bats=[(.5, 50)])), ("M00002.wav", dict(bats=[(.5, 55)])))
     scan(d).label([0, 1], "Myotis muricola")
     recording(d / "M00001.wav", [(.5, 90)], seed=5); recording(d / "M00002.wav", [(.5, 56)], seed=6)
     s = engine.Survey(d); s.scan(progress=lambda m: None, again=True)
-    assert [p["label"] for p in s.passes] == [None, "Myotis muricola"] and len(s.lost) == 1
+    assert [p["label"] for p in s.passes] == [None, None] and len(s.lost) == 2
+
+
+def test_notes_written_into_a_recording_cost_no_labels():
+    """Another program adds its own notes to the file: longer, newer, but the same sound."""
+    d = folder(("a.wav", dict(bats=[(.5, 50)])), ("b.wav", dict(bats=[(.5, 90)]))); scan(d).label([0, 1], "Myotis muricola")
+    raw = (d / "a.wav").read_bytes(); note = b"guan" + (40).to_bytes(4, "little") + b"GUANO|Version:1.0\nNote:checked by hand\n".ljust(40)
+    (d / "a.wav").write_bytes(b"RIFF" + (len(raw) - 8 + len(note)).to_bytes(4, "little") + raw[8:] + note)
+    s = engine.Survey(d); s.scan(progress=lambda m: None, again=True); assert [p["label"] for p in s.passes] == ["Myotis muricola"] * 2 and not s.lost, s.notice
+
+
+def test_the_table_says_the_measured_peak():
+    d = folder(("a.wav", dict(bats=[(.5, 83)]))); s = scan(d); import csv
+    row = next(csv.DictReader(open(report.export(s)["csv"], encoding="utf-8-sig"))); assert float(row["peak_khz"]) == s.passes[0]["measures"]["f_peak_khz"] and abs(float(row["peak_khz"]) - 83) < 1, row["peak_khz"]
+
+
+def labels(s) -> dict:
+    return {p["file"].replace("\\", "/"): p["label"] for p in s.passes}
+
+
+def open_(d, **kw) -> engine.Survey:
+    app = server.App(); assert app.open(str(d), kw.get("te"), kw.get("rescan", False)) == {"ok": True}; wait(app); s = app.survey; app._release(); return s
+
+
+def test_real_recordings_opened_as_slowed_down_are_read_right():
+    """384 kHz times 10 is no recording any detector makes. Next to it one that really was slowed down."""
+    d = folder(("a.wav", dict(bats=[(.5, 50), (1.9, 90)]))); x, sr = sf.read(recording(d / "b.wav", [(.5, 70)], seed=2)); sf.write(d / "b.wav", x, sr // 10, subtype="PCM_16")
+    s = scan(d, te=10); assert sorted(round(f) for f in f_chars(s)) == [50, 70, 90] and not s.skipped and [s.te_for(f) for f in ("a.wav", "b.wav")] == [1, 10], (f_chars(s), s.skipped)
+    s.label([next(p["id"] for p in s.passes if p["file"] == "a.wav" and p["start"] > 1)], "Hipposideros larvatus")   # a wrong setting there and back moves no label
+    for te in (1, 10): s = engine.Survey(d); s.scan(progress=lambda m: None, again=True, te=te); assert [round(p["measures"]["f_char_khz"]) for p in s.passes if p["label"]] == [90] and not s.lost
+
+
+def test_labels_find_their_recording_wherever_it_lies():
+    """Copied into a folder, the originals deleted, and then the scan that the app itself recommends."""
+    d = folder(*((f"M0000{i}.wav", dict(bats=[(.5, 40 + 9 * i)], seed=i)) for i in range(4))); scan(d).label([0, 1, 2, 3], "Myotis muricola"); (d / "River").mkdir()
+    for f in list(d.glob("*.wav")): shutil.copy2(f, d / "River" / f.name)
+    assert len(open_(d).passes) == 8
+    for f in d.glob("*.wav"): f.unlink()
+    assert "4 recordings of this survey are no longer in the folder" in open_(d).notice
+    s = open_(d, rescan=True); assert labels(s) == {f"River/M0000{i}.wav": "Myotis muricola" for i in range(4)} and not s.lost, (labels(s), s.notice)
+
+
+def test_the_next_card_has_the_same_names():
+    """Detectors that count, M00000 and on: the old card's folder got a name, and the new card lies where the old one was."""
+    d = folder(*((f"Card/M0000{i}.wav", dict(bats=[(.5, 45)], seed=i)) for i in range(3))); scan(d).label([0, 1, 2], "Myotis muricola"); (d / "Card").rename(d / "River")
+    for i in range(4): recording(d / "Card" / f"M0000{i}.wav", [(.5, 90)], seed=10 + i)
+    s = open_(d); assert labels(s) == {f"River/M0000{i}.wav": "Myotis muricola" for i in range(3)} | {f"Card/M0000{i}.wav": None for i in range(4)}, (labels(s), s.notice)
+    assert guano.export_labelled(s)["files"] == 3 and not (d / "WildWard results" / "GUANO copies" / "Card").exists()
+    for i in range(3): recording(d / "Card" / f"M0000{i}.wav", [(.5, 60)], seed=20 + i)      # a third card straight over the second, and one name that was given there
+    for i in range(3): os.utime(d / "Card" / f"M0000{i}.wav", (1.9e9, 1.9e9 + i))
+    s.label([p["id"] for p in s.passes if p["file"].startswith("Card")][:1], "Hipposideros larvatus"); assert "another recording has this name now" in guano.export_labelled(s)["skipped"][0]["reason"]
+    s = open_(d); assert "3 recordings were replaced by others with the same name" in s.notice and len(s.passes) == 10, s.notice
+    new = [p for p in s.passes if (d / p["file"]).exists() and p["file"].startswith("Card")]; assert len(new) == 4 and not any(p["label"] for p in new) and sorted(round(p["measures"]["f_char_khz"]) for p in new) == [60, 60, 60, 90]
+    s = open_(d, rescan=True); assert len(s.passes) == 7 and sum(p["label"] == "Myotis muricola" for p in s.passes) == 3 and [o["label"] for o in s.lost] == ["Hipposideros larvatus"]
+
+
+def test_a_scan_that_ended_at_the_first_save_goes_on():
+    """The computer went off when the first numbers were written, but not yet which recording they belong to."""
+    d = folder(("a.wav", dict(bats=[(.5, 50)])), ("b.wav", dict(bats=[(.5, 90)]))); (d / ".wildward" / "scan").mkdir(parents=True); part = d / ".wildward" / "scan"
+    (part / "about.json").write_text(json.dumps({"again": False, "te": 1, "first_id": 0, "measured": reference.VERSION, "media": "media"}), encoding="utf8"); np.zeros((3, 1536), np.float32).tofile(part / "emb.f32")
+    s = scan(d); assert len(s.passes) == len(s.emb) == 2 and engine.Survey(d).passes
+
+
+def test_two_recordings_that_swapped_their_names():
+    d = folder(("a.wav", dict(bats=[(.5, 50)])), ("b.wav", dict(bats=[(.5, 90)]))); scan(d).label([0], "Myotis muricola")
+    (d / "a.wav").rename(d / "c"); (d / "b.wav").rename(d / "a.wav"); (d / "c").rename(d / "b.wav"); os.utime(d / "a.wav", (1, 1)); s = open_(d); assert labels(s) == {"a.wav": None, "b.wav": "Myotis muricola"} and len(s.passes) == 2, labels(s)
+
+
+def test_a_new_date_on_a_file_is_no_change():
+    """A zip file or a USB stick changes it. Nobody may be sent into a scan of hours for that."""
+    d = folder(("a.wav", dict(bats=[(.5, 50)])), ("b.wav", dict(bats=[(.5, 90)]))); scan(d)
+    for f in d.glob("*.wav"): os.utime(f, (1e9, 1e9))
+    s = open_(d); assert s.notice is None and len(s.passes) == 2; real, heard = engine._fingerprint, []
+    engine._fingerprint = lambda path: heard.append(path) or real(path)
+    try: open_(d); assert not heard   # and it is looked at once, not every time
+    finally: engine._fingerprint = real
+
+
+def test_a_survey_of_an_older_version_says_so():
+    d = folder(("20261024_213000.wav", dict(bats=[(.5, 50)])), ("M00001.wav", dict(bats=[(.5, 90)]))); scan(d).label([0, 1], "Myotis muricola"); f = d / ".wildward" / "survey.json"
+    def older(*without): f.write_text(json.dumps({k: v for k, v in json.loads(f.read_text(encoding="utf8")).items() if k not in without}), encoding="utf8")
+    older("measured"); assert "measured with an older version" in open_(d).notice; s = open_(d, rescan=True); assert "older" not in s.notice and open_(d).notice is None and all(p["label"] for p in s.passes)
+    older("measured", "files"); (d / "River").mkdir()   # version 0.5 kept nothing about the recordings, and these were moved before 0.6 came
+    for w in d.glob("*.wav"): w.rename(d / "River" / w.name)
+    s = open_(d); assert labels(s) == {"River/20261024_213000.wav": "Myotis muricola", "M00001.wav": "Myotis muricola", "River/M00001.wav": None} and s.missing() == 1, labels(s)   # a name that only counts proves nothing
+
+
+def test_a_better_name_brings_the_right_date():
+    d = folder(("20200101_213000.wav", dict(bats=[(.5, 50)])), ("M00000.wav", dict(bats=[(.5, 90)]))); s = scan(d); s.set_context(None, {"clock_h": 1})
+    (d / "20200101_213000.wav").rename(d / "20261024_213000.wav"); (d / "M00000.wav").rename(d / "20261025_030000_M00000.wav"); s = open_(d)
+    assert sorted((p["time"]["iso"][:16], p["time"]["source"]) for p in s.passes) == [("2026-10-24T22:30", "filename"), ("2026-10-25T04:00", "filename")] and {i["start"][:10] for i in s.files.values()} == {"2026-10-24", "2026-10-25"}
+
+
+def test_what_was_noted_about_a_place_goes_with_its_folder():
+    d = folder(("North/a.wav", dict(bats=[(.5, 50)])), ("South/a.wav", dict(bats=[(.5, 90)]))); scan(d).set_context("North", {"habitat": "edge", "method": "hand release"}); (d / "North").rename(d / "Ridge")
+    s = open_(d); assert s.context_for(str(Path("Ridge/a.wav"))).get("habitat") == "edge" and not s.context_for(str(Path("South/a.wav"))).get("habitat")
+    for m, old_name in (({"lat": 4.96, "lon": 117.8}, "4.9600,117.8000"), ({"lat": 4.96, "lon": 117.8, "serial": "S1"}, "S1")):   # as version 0.5 called it
+        s.files_meta = {str(Path("South/a.wav")): m}; s.context["sites"] = {old_name: {"habitat": "over water"}}
+        assert s.context_for(str(Path("South/a.wav")))["habitat"] == "over water" and [x["context"] for x in s.sites_and_nights()[0] if x["id"].startswith("South")] == [{"habitat": "over water"}]
+
+
+def test_what_was_not_the_recordings_fault_is_tried_again():
+    d = folder(("a.wav", dict(bats=[(.5, 50)])), ("b.wav", dict(bats=[(.5, 90)]))); real = engine.Survey._read_file
+    def fails(e): return lambda self, rel, *a: (_ for _ in ()).throw(e) if rel == "b.wav" else real(self, rel, *a)
+    try:
+        engine.Survey._read_file = fails(PermissionError(13, "in use")); s = scan(d); assert len(s.passes) == 1 and s.skipped[0]["file"] == "b.wav"
+        engine.Survey._read_file = fails(OSError(28, "No space left on device")); s = open_(d); assert "No space left" in s.notice and len(s.passes) == 1
+    finally: engine.Survey._read_file = real
+    s = open_(d); assert len(s.passes) == 2 and not s.skipped
+
+
+def test_a_card_that_was_pulled_out_locks_nothing():
+    d, e = folder(("a.wav", dict(bats=[(.5, 50)]))), folder(("a.wav", dict(bats=[(.5, 90)]))); scan(d), scan(e); app = server.App(); app.open(str(d), None, False)
+    class Gone:
+        def unlink(self, **k): raise OSError(21, "The device is not ready")
+    app.claimed.unlink(); app.claimed = Gone(); assert app.open(str(e), None, False) == {"ok": True}; app._release()
+
+
+def test_a_big_library_is_learned_in_small_parts():
+    lib = folder(*((f"Myotis muricola/{i:02d}.wav", dict(bats=[(.2 + k, 50) for k in range(3)], seconds=3.2, seed=i, sr=192_000)) for i in range(12))); real, parts, most = embed.embed, [], reference.PART
+    embed.embed, reference.PART = lambda w, **k: parts.append(len(w)) or real(w, **k), 10
+    try: r = reference.build(lib, progress=lambda m: None)
+    finally: embed.embed, reference.PART = real, most
+    alone = folder(("Myotis muricola/a.wav", dict(bats=[(.2 + k, 50) for k in range(3)], seconds=3.2, seed=11, sr=192_000))); one = reference.build(alone, progress=lambda m: None)
+    assert len(parts) == 3 and max(parts) < 20 and len(r["X"]) == len(r["y"]) == len(r["F"]) and np.allclose(r["X"][-len(one["X"]):], one["X"], atol=1e-6), (parts, len(r["X"]))
+
+
+def test_a_recorder_on_local_time_keeps_it_beside_others_on_utc():
+    d = folder(("A/20261024_120000.wav", dict(bats=[(.5, 50)])), ("B/20261024_200000.wav", dict(bats=[(.5, 90)]))); s = scan(d); A, B = (str(Path(x)) for x in ("A/20261024_120000.wav", "B/20261024_200000.wav"))
+    s.files_meta[A] = s.files_meta.get(A, {}) | {"utc": True}; s.files_meta[B] = s.files_meta.get(B, {}) | {"utc": False}
+    s.set_context(None, {"clock_h": 8}); assert {p["file"]: p["time"]["hour"] for p in s.passes} == {A: 20, B: 20}
+    s.files_meta[A]["utc"] = False; s.set_context(None, {"clock_h": 1}); assert {p["file"]: p["time"]["hour"] for p in s.passes} == {A: 13, B: 21}   # nobody on UTC: the clock itself was wrong
+
+
+def test_the_day_a_file_was_copied_is_no_night():
+    s = scan(folder(("nodate.wav", dict(bats=[(.5, 50)])), ("20261024_213000.wav", dict(bats=[(.5, 90)])))); assert [(n["night"], n["passes"]) for n in s.sites_and_nights()[1]] == [("2026-10-24", 1)]
+
+
+def test_a_library_on_a_disk_that_is_not_there_is_named():
+    d, lib = folder(("a.wav", dict(bats=[(.5, 50)]))), folder(("Myotis muricola/a.wav", dict(bats=[(.5, 50)])), ("Hipposideros larvatus/a.wav", dict(bats=[(.5, 90)]))); s = scan(d); s.set_reference(lib, 1, progress=lambda m: None)
+    lib.rename(lib.with_name(lib.name + " away")); assert f"The reference library {lib} is not there" in (engine.Survey(d).notice or "")
+
+
+def test_a_path_in_quotes_is_a_path():
+    d = folder(("a.wav", dict(bats=[(.5, 50)]))); app = server.App(); assert app.open(f' "{d}" ', None, False) == {"ok": True}; wait(app); assert len(app.survey.passes) == 1
 
 
 def test_gaps_of_digital_silence_do_not_hide_the_bats():
@@ -707,9 +863,14 @@ def test_sites_are_places_not_dates():
     def sites(*files):
         s.files = {str(Path(f)): {} for f in files}; return [s.site_of(str(Path(f))) for f in files]
     assert sites("October/River/a.wav", "October/Cave/a.wav") == ["River", "Cave"]
+    assert sites("Danum/Transect 1/Night 1/a.wav", "Danum/Transect 1/Night 2/a.wav", "Danum/Transect 2/a.wav") == ["Danum / Transect 1", "Danum / Transect 1", "Danum / Transect 2"]
+    alone = sites("Danum/T1/a.wav"); assert sites("Danum/T1/a.wav", "Sepilok/T1/a.wav")[:1] == alone   # a second place must not rename the first: its notes hang on the name
+    assert sites("2026/River/a.wav", "2026-10/River/a.wav", "Trip 2/River/a.wav", "Malam 3/River/a.wav", "SD 1/River/a.wav") == ["River"] * 5
     assert sites("River/2026-10-24/a.wav", "River/2026-10-25/a.wav") == ["River", "River"]
     assert sites("20261024/River/a.wav", "20261025/River/a.wav", "20261025/Cave/a.wav") == ["River", "River", "Cave"]
     assert sites("Plot 1/Night 1/a.wav", "Plot 1/Night 2/a.wav", "Plot 2/Night 1/a.wav") == ["Plot 1", "Plot 1", "Plot 2"]
+    assert sites("Danum/24-10-2026/a.wav", "Danum/25-10-2026/a.wav") == ["Danum", "Danum"] and sites("24 Oct 2026/Danum/a.wav", "3 Mac 2026/Danum/a.wav") == ["Danum", "Danum"]
+    assert sites("Cave 2/a.wav", "Transect 12/a.wav", "Marudi/a.wav", "Site 24-10/a.wav") == ["Cave 2", "Transect 12", "Marudi", "Site 24-10"]
     assert sites("20261024/a.wav", "20261025/a.wav") == [None, None] and sites("a.wav", "River/b.wav") == [None, "River"] and sites("River/a.wav") == ["River"]
 
 

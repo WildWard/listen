@@ -233,6 +233,31 @@ def no_window() -> bool:
     return not WINDOWS
 
 
+def test_the_installer_asks_to_unzip_first():
+    """Windows shows the inside of a ZIP like a folder. A double-click there copies out only the .bat."""
+    if not WINDOWS:
+        return print("skipped: Windows only")
+    alone = Path(shutil.copy(ROOT / "Install WildWard Listen.bat", tempfile.mkdtemp()))
+    r = subprocess.run(["cmd", "/c", str(alone)], capture_output=True, text=True, stdin=subprocess.DEVNULL, creationflags=HIDDEN, timeout=60)
+    assert r.returncode == 1 and "unzip the whole folder first" in r.stdout, r.stdout + r.stderr
+
+
+def test_the_window_fits_on_a_small_screen():
+    assert run.small_screen() in (True, False)
+    if not WINDOWS:
+        return print("skipped: Windows only")
+    import ctypes
+    for wide, high, dpi, small in ((1366, 728, 96, True), (1920, 1040, 96, False), (1920, 1032, 144, True), (3840, 2088, 192, False)):
+        class User32:
+            def SystemParametersInfoW(self, what, a, r, b): r._obj.right, r._obj.bottom = wide, high
+            def GetDpiForSystem(self): return dpi
+        real, ctypes.windll = ctypes.windll, type("W", (), {"user32": User32()})
+        try:
+            assert run.small_screen() is small, (wide, high, dpi)
+        finally:
+            ctypes.windll = real
+
+
 def test_closing_the_window_loses_no_label():
     """While Listen learns from one label, the next ones wait in the page. The window is closed at that moment."""
     if no_window():
