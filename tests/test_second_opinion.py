@@ -81,6 +81,7 @@ def survey_with_recording() -> Survey:
     s.emb = np.zeros((2, 1536), np.float32)
     s.passes = [{"id": i, "file": "rec.wav", "start": float(i), "end": float(i) + 0.5, "label": None, "cluster": 0,
                  "suggestion": "Myotis myotis", "confidence": 0.8, "measures": {}, "sound": {}} for i in range(2)]
+    s.save()          # a scan always ends with a full save
     return s
 
 

@@ -474,7 +474,7 @@ def test_a_save_that_fails_halfway_leaves_the_old_survey():
     s = engine.Survey(d)
     assert [p["label"] for p in s.passes] == ["Myotis muricola"] and s.pending() == ["b.wav"]
     s.scan(progress=lambda m: None); assert len(s.passes) == 2 and len(engine.Survey(d).emb) == 2
-    next((d / ".wildward").glob("embeddings*.npy")).write_bytes(b"broken")   # and when a file is damaged, a rescan still knows the labels
+    s._data_files(s.data)[0].write_bytes(b"broken")   # and when a file is damaged, a rescan still knows the labels
     app = server.App(); assert "error" in app.open(str(d), None, False)
     assert "ok" in app.open(str(d), None, True) and [p["label"] for p in wait(app).passes] == ["Myotis muricola", None]
 
