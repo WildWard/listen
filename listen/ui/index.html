@@ -413,7 +413,7 @@ async function undoLast() {
   do u = undo.pop(); while (u && u.ids.every((i, n) => (survey.passes[i].label || null) === u.labels[n]));   // a label that could not be saved left nothing to take back
   if (!u) return toast(t("Nothing to undo."));
   if (!await give(u.ids, u.labels)) return;
-  toast(t("Undone: {0} passes are back as they were.", u.ids.length));
+  toast(u.ids.length === 1 ? t("Undone: the pass is back as it was.") : t("Undone: {0} passes are back as they were.", u.ids.length));
   if (covered() || typing()) return;
   if (view === "quick" && u.ids.length === 1 && Q.order) { const at = Q.order.indexOf(u.ids[0]); if (at >= 0) { Q.pos = at; Q.back = true; Q.lastPlayed = null; Q.session = Math.max(0, Q.session - 1); } }
   render();
