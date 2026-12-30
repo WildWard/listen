@@ -451,7 +451,9 @@ function buildQueue() {
   survey.clusters.forEach(c => { prio[c.id] = c.priority; });
   // #pass=<id> opens Quick review on that pass (handy for sharing "look at this one" with a colleague)
   const want = +((location.hash.match(/pass=(\d+)/) || [])[1] ?? -1);
-  Q.order = P.filter(p => !p.label).sort((a, b) => (prio[b.cluster] - prio[a.cluster]) || (a.cluster - b.cluster) || ((a.confidence ?? 0) - (b.confidence ?? 0))).map(p => p.id);
+  // clear calls first; hiss, rain and what is probably not a bat wait at the end
+  const late = p => (p.sound || {}).type === "unclear" || p.suggestion === NOT_A_BAT ? 1 : 0;
+  Q.order = P.filter(p => !p.label).sort((a, b) => (late(a) - late(b)) || (prio[b.cluster] - prio[a.cluster]) || (a.cluster - b.cluster) || ((a.confidence ?? 0) - (b.confidence ?? 0))).map(p => p.id);
   if (want >= 0 && Q.order.includes(want)) Q.order = [want, ...Q.order.filter(i => i !== want)];
   Q.pos = 0;
 }

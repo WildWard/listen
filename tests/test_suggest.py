@@ -78,6 +78,16 @@ def test_a_pass_without_a_clean_call_gets_no_suggestion():
     assert b["top"][0][0] == "Rhinolophus hipposideros"      # still there as a guess
 
 
+def test_groups_of_hiss_come_after_all_others():
+    s = survey_with([(CENTRES["a"], 108.5, True)] + [(RNG.standard_normal(DIM), 20.0, False)] * 40, LIB)
+    for i, p in enumerate(s.passes):
+        p["cluster"] = int(i > 0)
+        if i: p["sound"] = {"type": "unclear", "hint": "unclear"}
+    s.suggest()
+    by = {c["id"]: c for c in s.summary()["clusters"]}
+    assert by[1]["unclear"] == 40 and by[0]["priority"] > by[1]["priority"]
+
+
 def test_normal_pass_is_untouched():
     s = survey_with([(CENTRES["a"] + 0.05 * RNG.standard_normal(DIM), 108.5, True)], LIB)
     p = s.passes[0]

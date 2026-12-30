@@ -890,7 +890,8 @@ class Survey:
         clusters = {}
         for p in self.passes:
             c = clusters.setdefault(p["cluster"], {"id": p["cluster"], "passes": [], "labels": {}, "suggestions": {},
-                                                   "sounds": {}, "conf": [], "unusual": 0, "unusual_khz": []})
+                                                   "sounds": {}, "conf": [], "unusual": 0, "unusual_khz": [], "unclear": 0})
+            c["unclear"] += not p["label"] and ((p.get("sound") or {}).get("type") == "unclear" or names.is_noise(p["suggestion"]))
             c["passes"].append(p["id"])
             sound = (p.get("sound") or {}).get("hint")
             if sound:
@@ -908,6 +909,8 @@ class Survey:
             open_n = sum(1 for i in c["passes"] if not self.passes[i]["label"])
             unsure = 1 - (sum(c["conf"]) / len(c["conf"])) if c["conf"] else 1.0
             c["priority"] = round(unsure * (open_n ** 0.5), 3)
+            if open_n and c["unclear"] > open_n / 2:
+                c["priority"] = round(c["priority"] / 1000, 6)   # mostly hiss, rain or bats far away: after all others
             del c["conf"]
             c["unusual_khz"] = round(float(np.median(c["unusual_khz"])), 1) if c["unusual_khz"] else None
         activity = {}
