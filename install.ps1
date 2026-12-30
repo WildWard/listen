@@ -24,6 +24,7 @@ Write-Host "Installing into $App"
 New-Item -ItemType Directory -Force $Tools | Out-Null
 $env:UV_PYTHON_INSTALL_DIR = Join-Path $Tools "python"
 $env:UV_CACHE_DIR = Join-Path $Tools "cache"
+$env:UV_LINK_MODE = "copy"   # folders synced by OneDrive do not allow hard links
 
 if (-not (Test-Path $Uv)) {
     Step "Downloading the uv package manager $UvVersion"
@@ -47,8 +48,16 @@ Step "Downloading the Perch 2.0 sound model (about 400 MB, once) so Listen works
 Push-Location $App
 & $Py -c "from listen import embed; embed._load(); print('Perch 2.0 ready')"
 $ok = $LASTEXITCODE
+if ($ok -ne 0) {
+    Pop-Location
+    throw "The sound model could not be downloaded or loaded (the reason is above). Check the internet connection and run the installer again: it goes on where it stopped."
+}
+
+Step "Trying it out on a test recording"
+& $Py -m listen.selftest
+$ok = $LASTEXITCODE
 Pop-Location
-if ($ok -ne 0) { Write-Host "The model download didn't finish. Listen will try again on its first scan (needs internet then)." -ForegroundColor Yellow }
+if ($ok -ne 0) { throw "WildWard Listen is installed but does not work on this computer yet. The reason is above. Please send it to wildward.org@gmail.com." }
 
 if (-not $NoShortcut) {
     Step "Adding a 'WildWard Listen' shortcut to the desktop"
@@ -63,6 +72,8 @@ if (-not $NoShortcut) {
     if (Test-Path $icon) { $lnk.IconLocation = $icon }
     $lnk.Save()
 }
+
+Remove-Item -Recurse -Force $env:UV_CACHE_DIR -ErrorAction SilentlyContinue   # packages are installed, the downloads can go
 
 Write-Host ""
 Write-Host "Done. Double-click 'WildWard Listen' on your desktop to start." -ForegroundColor Green

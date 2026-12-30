@@ -37,8 +37,10 @@ step "Installing WildWard Listen's packages (the biggest step, a few minutes)"
 "$TOOLS/uv" pip install --python "$APP/.venv/bin/python" -r "$APP/requirements.txt"
 
 step "Downloading the Perch 2.0 sound model (about 400 MB, once) so Listen works offline in the field"
-"$APP/.venv/bin/python" -c "from listen import embed; embed._load(); print('Perch 2.0 ready')" \
-  || echo "The model download didn't finish. Listen will try again on its first scan (needs internet then)."
+"$APP/.venv/bin/python" -c "from listen import embed; embed._load(); print('Perch 2.0 ready')"
+
+step "Trying it out on a test recording"
+"$APP/.venv/bin/python" -m listen.selftest
 
 chmod +x "$APP/WildWard Listen.command"
 echo

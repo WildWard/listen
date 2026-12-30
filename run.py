@@ -9,10 +9,9 @@ import argparse
 import json
 import sys
 import threading
+import traceback
 import webbrowser
 from pathlib import Path
-
-from listen.server import App, serve
 
 
 class WindowApi:
@@ -66,6 +65,14 @@ def quiet_console() -> None:
         sys.stderr = sys.stderr or log
 
 
+def say_it_failed(what: str) -> None:
+    """The desktop shortcut has no console, so without this a broken installation would just do nothing."""
+    print(what)
+    if sys.platform == "win32":
+        import ctypes
+        ctypes.windll.user32.MessageBoxW(None, what, "WildWard Listen", 0x10)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description="Offline bat call review")
     ap.add_argument("folder", type=Path, nargs="?")
@@ -76,6 +83,7 @@ def main() -> None:
     ap.add_argument("--app", action="store_true", help="open in a desktop window instead of the browser")
     a = ap.parse_args()
     quiet_console()
+    from listen.server import App, serve   # here and not at the top: if a part is missing, the user gets a message
 
     app = App()
     if a.folder:
@@ -108,4 +116,12 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (KeyboardInterrupt, SystemExit):
+        raise
+    except Exception as e:
+        traceback.print_exc()
+        say_it_failed(f"WildWard Listen could not start.\n\n{type(e).__name__}: {e}\n\nRunning \"Install WildWard Listen.bat\" again "
+                      "usually repairs it. If not, please send the file .wildward-listen.log from your user folder to wildward.org@gmail.com.")
+        sys.exit(1)

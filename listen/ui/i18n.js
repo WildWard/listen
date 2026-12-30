@@ -6,6 +6,43 @@ const LANGS = { en: "English", id: "Bahasa Indonesia", ms: "Bahasa Melayu", vi: 
 const EXTRA = {}, PATTERNS = {};
 
 const I18N = {
+  // ---- new in 0.6 ----
+  "Not a bat": { id: "Bukan kelelawar", ms: "Bukan kelawar", vi: "Không phải dơi", th: "ไม่ใช่ค้างคาว", fil: "Hindi paniki" },
+  "Insects, rain or electronic noise. It is left out of all counts and exports, and Listen learns to recognise it.": { id: "Serangga, hujan, atau derau elektronik. Tidak ikut dihitung maupun diekspor, dan Listen belajar mengenalinya.", ms: "Serangga, hujan atau bunyi elektronik. Tidak dikira dan tidak dieksport, dan Listen belajar mengecamnya.", vi: "Côn trùng, mưa hoặc nhiễu điện tử. Không được tính hay xuất ra, và Listen sẽ học cách nhận ra.", th: "แมลง ฝน หรือสัญญาณรบกวน จะไม่ถูกนับหรือส่งออก และ Listen จะเรียนรู้ที่จะจำแนก", fil: "Insekto, ulan o ingay ng kuryente. Hindi ito binibilang o ine-export, at natututo si Listen na kilalanin ito." },
+  "Undo": { id: "Urungkan", ms: "Buat asal", vi: "Hoàn tác", th: "เลิกทำ", fil: "I-undo" },
+  "Nothing to undo.": { id: "Tidak ada yang bisa diurungkan.", ms: "Tiada apa untuk dibuat asal.", vi: "Không có gì để hoàn tác.", th: "ไม่มีอะไรให้เลิกทำ", fil: "Walang maa-undo." },
+  "Undone: {0} passes are back as they were.": { id: "Diurungkan: {0} lintasan kembali seperti semula.", ms: "Dibuat asal: {0} laluan kembali seperti sebelumnya.", vi: "Đã hoàn tác: {0} lượt bay trở lại như trước.", th: "เลิกทำแล้ว: {0} ครั้งกลับเป็นเหมือนเดิม", fil: "Na-undo: bumalik sa dati ang {0} pagdaan." },
+  "Label 1 pass": { id: "Beri label 1 lintasan", ms: "Label 1 laluan", vi: "Gắn nhãn 1 lượt bay", th: "ติดป้าย 1 ครั้ง", fil: "Lagyan ng label ang 1 pagdaan" },
+  "Label {0} passes": { id: "Beri label {0} lintasan", ms: "Label {0} laluan", vi: "Gắn nhãn {0} lượt bay", th: "ติดป้าย {0} ครั้ง", fil: "Lagyan ng label ang {0} pagdaan" },
+  "Agree: {0}": { id: "Setuju: {0}", ms: "Setuju: {0}", vi: "Đồng ý: {0}", th: "เห็นด้วย: {0}", fil: "Sang-ayon: {0}" },
+  "Read every recording again (your labels are kept)": { id: "Baca ulang semua rekaman (label Anda tetap disimpan)", ms: "Baca semula semua rakaman (label anda dikekalkan)", vi: "Đọc lại mọi bản ghi (nhãn của bạn được giữ)", th: "อ่านไฟล์ทั้งหมดใหม่ (ป้ายของคุณยังอยู่)", fil: "Basahing muli ang lahat ng recording (mananatili ang mga label mo)" },
+  "New recordings in the folder are found by themselves. You only need this after changing how the files were recorded.": { id: "Rekaman baru di folder ditemukan otomatis. Ini hanya perlu jika Anda mengubah cara perekaman berkas.", ms: "Rakaman baharu dalam folder ditemui sendiri. Ini hanya perlu selepas menukar cara fail dirakam.", vi: "Bản ghi mới trong thư mục được tự động tìm thấy. Chỉ cần mục này khi bạn đổi cách ghi của tệp.", th: "ไฟล์ใหม่ในโฟลเดอร์จะถูกพบเอง ใช้ตัวเลือกนี้เมื่อเปลี่ยนวิธีการบันทึกเท่านั้น", fil: "Kusang nahahanap ang mga bagong recording sa folder. Kailangan lang ito kapag binago mo kung paano ni-record ang mga file." },
+  "Stop here": { id: "Berhenti di sini", ms: "Berhenti di sini", vi: "Dừng ở đây", th: "หยุดตรงนี้", fil: "Huminto rito" },
+  "Stopping after this recording…": { id: "Berhenti setelah rekaman ini…", ms: "Berhenti selepas rakaman ini…", vi: "Sẽ dừng sau bản ghi này…", th: "จะหยุดหลังไฟล์นี้…", fil: "Hihinto pagkatapos ng recording na ito…" },
+  "What has been read is kept. Open the folder again and it goes on from there.": { id: "Yang sudah dibaca tetap disimpan. Buka lagi folder ini dan prosesnya berlanjut dari sana.", ms: "Yang telah dibaca disimpan. Buka folder ini semula dan ia bersambung dari situ.", vi: "Những gì đã đọc được giữ lại. Mở lại thư mục và nó sẽ tiếp tục từ đó.", th: "ส่วนที่อ่านแล้วถูกเก็บไว้ เปิดโฟลเดอร์อีกครั้งแล้วจะทำต่อจากเดิม", fil: "Nakatago ang nabasa na. Buksan muli ang folder at magpapatuloy ito mula roon." },
+  "{0} of {1} recordings": { id: "{0} dari {1} rekaman", ms: "{0} daripada {1} rakaman", vi: "{0} trong {1} bản ghi", th: "{0} จาก {1} ไฟล์", fil: "{0} sa {1} recording" },
+  "about {0} min left": { id: "sekitar {0} menit lagi", ms: "kira-kira {0} minit lagi", vi: "còn khoảng {0} phút", th: "เหลือประมาณ {0} นาที", fil: "mga {0} minuto pa" },
+  "about {0} hours left": { id: "sekitar {0} jam lagi", ms: "kira-kira {0} jam lagi", vi: "còn khoảng {0} giờ", th: "เหลือประมาณ {0} ชั่วโมง", fil: "mga {0} oras pa" },
+  "first {0} of {1} s shown": { id: "ditampilkan {0} dari {1} detik", ms: "dipaparkan {0} daripada {1} saat", vi: "hiện {0} trong {1} giây đầu", th: "แสดง {0} จาก {1} วินาที", fil: "ipinapakita ang unang {0} sa {1} s" },
+  "microphone {0}": { id: "mikrofon {0}", ms: "mikrofon {0}", vi: "micrô {0}", th: "ไมโครโฟน {0}", fil: "mikropono {0}" },
+  "Exported": { id: "Diekspor", ms: "Dieksport", vi: "Đã xuất", th: "ส่งออกแล้ว", fil: "Na-export na" },
+  "Everything is in the folder {0}, next to your recordings.": { id: "Semuanya ada di folder {0}, di samping rekaman Anda.", ms: "Semuanya ada dalam folder {0}, di sebelah rakaman anda.", vi: "Mọi thứ nằm trong thư mục {0}, cạnh các bản ghi của bạn.", th: "ทุกอย่างอยู่ในโฟลเดอร์ {0} ข้างไฟล์เสียงของคุณ", fil: "Nasa folder na {0} ang lahat, katabi ng mga recording mo." },
+  "The survey on one page": { id: "Survei dalam satu halaman", ms: "Tinjauan dalam satu halaman", vi: "Khảo sát trên một trang", th: "การสำรวจในหน้าเดียว", fil: "Ang survey sa isang pahina" },
+  "Passes per site, night and species, with recording hours": { id: "Lintasan per lokasi, malam, dan spesies, dengan lama rekaman", ms: "Laluan bagi setiap lokasi, malam dan spesies, dengan tempoh rakaman", vi: "Lượt bay theo điểm, đêm và loài, kèm thời gian ghi", th: "จำนวนครั้งต่อจุด คืน และชนิด พร้อมเวลาบันทึก", fil: "Pagdaan bawat lugar, gabi at species, kasama ang oras ng recording" },
+  "Every bat pass": { id: "Setiap lintasan kelelawar", ms: "Setiap laluan kelawar", vi: "Mọi lượt dơi bay", th: "ทุกครั้งที่ค้างคาวบินผ่าน", fil: "Bawat pagdaan ng paniki" },
+  "Every measured call": { id: "Setiap suara yang diukur", ms: "Setiap bunyi yang diukur", vi: "Mọi tiếng kêu đã đo", th: "ทุกเสียงที่วัดได้", fil: "Bawat nasukat na tawag" },
+  "{0} identified passes in Darwin Core, for GBIF": { id: "{0} lintasan teridentifikasi dalam Darwin Core, untuk GBIF", ms: "{0} laluan dikenal pasti dalam Darwin Core, untuk GBIF", vi: "{0} lượt bay đã định danh ở dạng Darwin Core, cho GBIF", th: "{0} ครั้งที่ระบุชนิดแล้วในรูปแบบ Darwin Core สำหรับ GBIF", fil: "{0} natukoy na pagdaan sa Darwin Core, para sa GBIF" },
+  "For the annotation tool Whombat": { id: "Untuk alat anotasi Whombat", ms: "Untuk alat anotasi Whombat", vi: "Cho công cụ chú giải Whombat", th: "สำหรับเครื่องมือ Whombat", fil: "Para sa annotation tool na Whombat" },
+  "Open the folder": { id: "Buka folder", ms: "Buka folder", vi: "Mở thư mục", th: "เปิดโฟลเดอร์", fil: "Buksan ang folder" },
+  "Hours to add to the detector's clock": { id: "Jam yang ditambahkan ke waktu detektor", ms: "Jam untuk ditambah pada waktu pengesan", vi: "Số giờ cộng thêm vào đồng hồ máy dò", th: "ชั่วโมงที่ต้องบวกกับนาฬิกาของเครื่อง", fil: "Oras na idadagdag sa orasan ng detector" },
+  "Leave empty when the detector ran on local time.": { id: "Kosongkan jika detektor memakai waktu setempat.", ms: "Biarkan kosong jika pengesan menggunakan waktu tempatan.", vi: "Để trống nếu máy dò chạy theo giờ địa phương.", th: "เว้นว่างไว้ถ้าเครื่องใช้เวลาท้องถิ่น", fil: "Iwanang blangko kung lokal na oras ang gamit ng detector." },
+  "{0} recordings carry UTC time. For local time add 7 in Indonesia (west), Thailand and Vietnam, 8 in Malaysia, Singapore and the Philippines, 1 or 2 in Hungary.": { id: "{0} rekaman memakai waktu UTC. Untuk waktu setempat tambahkan 7 (WIB, Thailand, Vietnam) atau 8 (WITA, Malaysia, Singapura, Filipina).", ms: "{0} rakaman menggunakan waktu UTC. Untuk waktu tempatan tambah 8 di Malaysia, Singapura dan Filipina, 7 di Indonesia barat, Thailand dan Vietnam.", vi: "{0} bản ghi dùng giờ UTC. Để có giờ địa phương, cộng 7 ở Việt Nam, Thái Lan và tây Indonesia, 8 ở Malaysia, Singapore và Philippines.", th: "{0} ไฟล์ใช้เวลา UTC ให้บวก 7 สำหรับไทย เวียดนาม และอินโดนีเซียตะวันตก บวก 8 สำหรับมาเลเซีย สิงคโปร์ และฟิลิปปินส์", fil: "{0} recording ang nasa oras na UTC. Para sa lokal na oras, magdagdag ng 8 sa Pilipinas, Malaysia at Singapore, 7 sa kanlurang Indonesia, Thailand at Vietnam." },
+  "Listen does not answer. Close the window and start it again.": { id: "Listen tidak merespons. Tutup jendela lalu jalankan lagi.", ms: "Listen tidak menjawab. Tutup tetingkap dan mulakan semula.", vi: "Listen không phản hồi. Hãy đóng cửa sổ và mở lại.", th: "Listen ไม่ตอบสนอง ปิดหน้าต่างแล้วเปิดใหม่", fil: "Hindi sumasagot ang Listen. Isara ang window at buksan muli." },
+  "Wrote {0} identified recordings with GUANO metadata. Your original recordings were not changed.": { id: "{0} rekaman teridentifikasi ditulis dengan metadata GUANO. Rekaman asli Anda tidak diubah.", ms: "{0} rakaman dikenal pasti ditulis dengan metadata GUANO. Rakaman asal anda tidak diubah.", vi: "Đã ghi {0} bản ghi đã định danh kèm siêu dữ liệu GUANO. Bản ghi gốc không bị thay đổi.", th: "เขียนไฟล์ที่ระบุชนิดแล้ว {0} ไฟล์พร้อมข้อมูล GUANO ไฟล์ต้นฉบับไม่ถูกแก้ไข", fil: "Naisulat ang {0} natukoy na recording na may GUANO metadata. Hindi binago ang orihinal mong mga recording." },
+  "Loading the sound model": { id: "Memuat model suara", ms: "Memuatkan model bunyi", vi: "Đang tải mô hình âm thanh", th: "กำลังโหลดแบบจำลองเสียง", fil: "Nilo-load ang modelo ng tunog" },
+  "Scan stopped. Open the folder again and it goes on where it was.": { id: "Pemindaian dihentikan. Buka lagi folder ini untuk melanjutkan.", ms: "Imbasan dihentikan. Buka folder ini semula untuk menyambung.", vi: "Đã dừng quét. Mở lại thư mục để tiếp tục.", th: "หยุดสแกนแล้ว เปิดโฟลเดอร์อีกครั้งเพื่อทำต่อ", fil: "Itinigil ang pag-scan. Buksan muli ang folder para magpatuloy." },
+  "The saved results were damaged, so the copy from just before was opened. Please check your last labels.": { id: "Hasil tersimpan rusak, jadi salinan sebelumnya yang dibuka. Mohon periksa label terakhir Anda.", ms: "Hasil yang disimpan rosak, jadi salinan sebelumnya dibuka. Sila semak label terakhir anda.", vi: "Kết quả đã lưu bị hỏng nên bản sao ngay trước đó được mở. Hãy kiểm tra các nhãn gần nhất.", th: "ผลที่บันทึกไว้เสียหาย จึงเปิดสำเนาก่อนหน้า โปรดตรวจป้ายล่าสุดของคุณ", fil: "Nasira ang naka-save na resulta, kaya binuksan ang kopya bago nito. Pakisuri ang mga huli mong label." },
+
   "passes": { id: "rekaman lintasan", ms: "laluan", vi: "lượt bay", th: "ครั้งที่บินผ่าน", fil: "pagdaan" },
   "reviewed": { id: "diperiksa", ms: "disemak", vi: "đã xem xét", th: "ตรวจแล้ว", fil: "nasuri" },
   "Reference library": { id: "Pustaka referensi", ms: "Pustaka rujukan", vi: "Thư viện tham chiếu", th: "คลังเสียงอ้างอิง", fil: "Aklatan ng sanggunian" },
@@ -23,11 +60,11 @@ const I18N = {
   "Or drag a folder of recordings onto this window.": { id: "Atau seret folder rekaman ke jendela ini.", ms: "Atau seret folder rakaman ke tetingkap ini.", vi: "Hoặc kéo thư mục bản ghi vào cửa sổ này.", th: "หรือลากโฟลเดอร์ไฟล์เสียงมาวางที่หน้าต่างนี้", fil: "O i-drag ang folder ng mga recording papunta sa window na ito." },
   "Drag and drop works in the desktop app. Here, type or paste the folder path.": { id: "Seret dan lepas berfungsi di aplikasi desktop. Di sini, ketik atau tempel alamat folder.", ms: "Seret dan lepas berfungsi dalam aplikasi desktop. Di sini, taip atau tampal laluan folder.", vi: "Kéo thả hoạt động trong ứng dụng máy tính. Ở đây, hãy nhập hoặc dán đường dẫn thư mục.", th: "ลากวางใช้ได้ในแอปเดสก์ท็อป ที่นี่ให้พิมพ์หรือวางที่อยู่โฟลเดอร์", fil: "Gumagana ang drag and drop sa desktop app. Dito, i-type o i-paste ang path ng folder." },
   "Open a survey": { id: "Buka survei", ms: "Buka tinjauan", vi: "Mở khảo sát", th: "เปิดการสำรวจ", fil: "Magbukas ng survey" },
-  "Point WildWard Listen at a folder of bat-detector recordings (WAV). It finds every bat pass, groups similar calls and measures them, all on this computer. Results are saved inside the folder, so you can close the app any time.": {
-    id: "Pilih folder berisi rekaman detektor kelelawar (WAV). WildWard Listen menemukan setiap lintasan kelelawar, mengelompokkan suara yang mirip dan mengukurnya, semuanya di komputer ini. Hasil disimpan di dalam folder, jadi aplikasi bisa ditutup kapan saja.",
-    ms: "Pilih folder rakaman pengesan kelawar (WAV). WildWard Listen mencari setiap laluan kelawar, mengumpulkan bunyi yang serupa dan mengukurnya, semuanya di komputer ini. Hasil disimpan di dalam folder, jadi aplikasi boleh ditutup bila-bila masa.",
-    vi: "Chọn thư mục chứa bản ghi từ máy dò dơi (WAV). WildWard Listen tìm mọi lượt dơi bay qua, nhóm các tiếng kêu giống nhau và đo chúng, tất cả ngay trên máy tính này. Kết quả được lưu trong thư mục, nên bạn có thể đóng ứng dụng bất cứ lúc nào.",
-    th: "เลือกโฟลเดอร์ไฟล์บันทึกเสียงจากเครื่องตรวจจับค้างคาว (WAV) WildWard Listen จะหาทุกครั้งที่ค้างคาวบินผ่าน จัดกลุ่มเสียงที่คล้ายกันและวัดค่า ทั้งหมดทำบนคอมพิวเตอร์เครื่องนี้ ผลลัพธ์บันทึกไว้ในโฟลเดอร์ จึงปิดโปรแกรมได้ทุกเมื่อ",
+  "Point WildWard Listen at a folder of bat-detector recordings (WAV or FLAC). It finds every bat pass, groups similar calls and measures them, all on this computer. Results are saved inside the folder, so you can close the app any time.": {
+    id: "Pilih folder berisi rekaman detektor kelelawar (WAV/FLAC). WildWard Listen menemukan setiap lintasan kelelawar, mengelompokkan suara yang mirip dan mengukurnya, semuanya di komputer ini. Hasil disimpan di dalam folder, jadi aplikasi bisa ditutup kapan saja.",
+    ms: "Pilih folder rakaman pengesan kelawar (WAV/FLAC). WildWard Listen mencari setiap laluan kelawar, mengumpulkan bunyi yang serupa dan mengukurnya, semuanya di komputer ini. Hasil disimpan di dalam folder, jadi aplikasi boleh ditutup bila-bila masa.",
+    vi: "Chọn thư mục chứa bản ghi từ máy dò dơi (WAV/FLAC). WildWard Listen tìm mọi lượt dơi bay qua, nhóm các tiếng kêu giống nhau và đo chúng, tất cả ngay trên máy tính này. Kết quả được lưu trong thư mục, nên bạn có thể đóng ứng dụng bất cứ lúc nào.",
+    th: "เลือกโฟลเดอร์ไฟล์บันทึกเสียงจากเครื่องตรวจจับค้างคาว (WAV/FLAC) WildWard Listen จะหาทุกครั้งที่ค้างคาวบินผ่าน จัดกลุ่มเสียงที่คล้ายกันและวัดค่า ทั้งหมดทำบนคอมพิวเตอร์เครื่องนี้ ผลลัพธ์บันทึกไว้ในโฟลเดอร์ จึงปิดโปรแกรมได้ทุกเมื่อ",
     fil: "Piliin ang folder ng mga recording mula sa bat detector (WAV). Hahanapin ng WildWard Listen ang bawat pagdaan ng paniki, pagsasamahin ang magkakatulad na tunog at susukatin ang mga ito, lahat sa computer na ito. Naka-save ang resulta sa loob ng folder, kaya puwede mong isara ang app anumang oras." },
   "Folder with recordings": { id: "Folder rekaman", ms: "Folder rakaman", vi: "Thư mục bản ghi", th: "โฟลเดอร์ไฟล์เสียง", fil: "Folder ng mga recording" },
   "How were the files recorded?": { id: "Bagaimana file direkam?", ms: "Bagaimana fail dirakam?", vi: "Tệp được ghi như thế nào?", th: "ไฟล์บันทึกด้วยวิธีใด", fil: "Paano ni-record ang mga file?" },
@@ -175,6 +212,33 @@ const I18N = {
     fil: "Wala pang pagdaan na natukoy, kaya wala pang maisusulat." },
   "{0} files could not be written.": { id: "{0} berkas tidak dapat ditulis.", ms: "{0} fail tidak dapat ditulis.", vi: "Không ghi được {0} tệp.", th: "เขียนไม่ได้ {0} ไฟล์", fil: "Hindi naisulat ang {0} file." },
 };
+
+PATTERNS.id = [
+  [/^(\d+) new recordings found, scanning only those$/, "$1 rekaman baru ditemukan, hanya itu yang dipindai"],
+  [/^(.+) is open in another program\. Close it there and export again\.$/, "$1 sedang dibuka di program lain. Tutup dulu, lalu ekspor lagi."],
+  [/^(\d+) of your (\d+) labels were put back after the new scan\.(.*)$/, "$1 dari $2 label Anda dipasang kembali setelah pemindaian baru."],
+  [/^read (\d+)\/(\d+) files, (\d+) passes$/, "dibaca $1/$2 berkas, $3 lintasan"],
+];
+PATTERNS.ms = [
+  [/^(\d+) new recordings found, scanning only those$/, "$1 rakaman baharu ditemui, hanya itu yang diimbas"],
+  [/^(.+) is open in another program\. Close it there and export again\.$/, "$1 dibuka dalam program lain. Tutup di sana dan eksport semula."],
+  [/^(\d+) of your (\d+) labels were put back after the new scan\.(.*)$/, "$1 daripada $2 label anda diletakkan semula selepas imbasan baharu."],
+];
+PATTERNS.vi = [
+  [/^(\d+) new recordings found, scanning only those$/, "Tìm thấy $1 bản ghi mới, chỉ quét những bản này"],
+  [/^(.+) is open in another program\. Close it there and export again\.$/, "$1 đang mở trong chương trình khác. Hãy đóng lại rồi xuất lần nữa."],
+  [/^(\d+) of your (\d+) labels were put back after the new scan\.(.*)$/, "$1 trong $2 nhãn của bạn đã được gắn lại sau lần quét mới."],
+];
+PATTERNS.th = [
+  [/^(\d+) new recordings found, scanning only those$/, "พบไฟล์ใหม่ $1 ไฟล์ จะสแกนเฉพาะไฟล์เหล่านี้"],
+  [/^(.+) is open in another program\. Close it there and export again\.$/, "$1 เปิดอยู่ในโปรแกรมอื่น ปิดแล้วส่งออกอีกครั้ง"],
+  [/^(\d+) of your (\d+) labels were put back after the new scan\.(.*)$/, "นำป้าย $1 จาก $2 กลับมาหลังสแกนใหม่แล้ว"],
+];
+PATTERNS.fil = [
+  [/^(\d+) new recordings found, scanning only those$/, "$1 bagong recording ang nakita, iyon lang ang isa-scan"],
+  [/^(.+) is open in another program\. Close it there and export again\.$/, "Bukas ang $1 sa ibang program. Isara ito roon at mag-export muli."],
+  [/^(\d+) of your (\d+) labels were put back after the new scan\.(.*)$/, "Naibalik ang $1 sa $2 label mo pagkatapos ng bagong scan."],
+];
 
 let LANG = "en";
 try { LANG = localStorage.getItem("wildward-lang") || (navigator.language || "en").slice(0, 2); } catch (e) { /* storage blocked: default language */ }

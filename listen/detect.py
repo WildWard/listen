@@ -148,7 +148,7 @@ def passes_from_loudness(e: np.ndarray, threshold_db: float = 18.0, merge_gap: f
         for seg in _cut(run):
             calls = int(np.sum(np.diff(seg) > 2)) + 1  # separate bursts of hot frames
             if calls >= min_calls:
-                out.append((round(seg[0] * HOP / SR, 3), round((seg[-1] * HOP + FRAME) / SR, 3), calls, round(float(e[seg].max()), 1)))
+                out.append((round(float(seg[0]) * HOP / SR, 3), round((float(seg[-1]) * HOP + FRAME) / SR, 3), calls, round(float(e[seg].max()), 1)))
     return out
 
 

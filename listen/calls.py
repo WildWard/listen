@@ -28,7 +28,7 @@ class Call:
     f_start_khz: float
     f_end_khz: float
     f_peak_khz: float       # frequency of maximum energy
-    f_char_khz: float       # characteristic frequency: lowest-slope part near the end of the call
+    f_char_khz: float       # characteristic frequency: the constant tone, or the lowest-slope part near the end of a sweep
     f_min_khz: float
     f_max_khz: float
     bandwidth_khz: float
@@ -37,13 +37,19 @@ class Call:
     snr_db: float
 
 
+def _body(f: np.ndarray) -> np.ndarray:
+    """The part of a call before any terminal sweep: from 5% to 70% of its length."""
+    n = len(f)
+    return f[int(n * 0.05): max(int(n * 0.7), int(n * 0.05) + 2)]
+
+
 def _shape(duration_ms: float, bw: float, f: np.ndarray, t_ms: np.ndarray) -> str:
     """Classify the call outline. Thresholds follow common textbook definitions."""
     if len(f) < 3:
         return "FM"
     n = len(f)
     # constant-frequency part: the flat stretch before any terminal sweep (first 70% of the call)
-    body = f[int(n * 0.05): max(int(n * 0.7), int(n * 0.05) + 2)]
+    body = _body(f)
     body_bw = body.max() - body.min()
     flat_tol = max(2.0, 0.025 * float(np.median(body)))   # ~2.5% of the tone, e.g. 3 kHz at 120 kHz
     if duration_ms >= 2.5 and body_bw <= flat_tol:
@@ -97,6 +103,8 @@ def measure_calls(clip: np.ndarray, real_sr: float | None = None, context: np.nd
                 fchar = float(np.median(tail[np.abs(np.gradient(tail)) <= np.percentile(np.abs(np.gradient(tail)), 30)])) if len(tail) > 2 else float(ff_s[-1])
                 bw = float(ff_s.max() - ff_s.min())
                 shape = _shape(dur, bw, ff_s, t_ms)
+                if shape in ("CF", "CF-FM"):   # for a horseshoe or leaf-nosed bat it is the constant tone, not the sweep after it
+                    fchar = float(np.median(_body(ff_s)))
                 if shape not in ("CF", "CF-FM") and ff_s[-1] - ff_s[0] > MAX_RISE_KHZ:
                     i = j + 1
                     continue

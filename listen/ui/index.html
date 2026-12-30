@@ -23,6 +23,7 @@ body { margin: 0; background: var(--ink); color: var(--moon); font: 15px/1.5 var
 button, input, select { font: inherit; color: inherit; }
 :focus-visible { outline: 2px solid var(--sage); outline-offset: 2px; }
 code { font: .95em var(--mono); color: var(--moon); }
+.btn .tx { font-weight: 400; }
 i.tx, .tx { font-family: var(--taxon); font-style: italic; font-size: 1.08em; }
 
 /* ---- header ---- */
@@ -208,6 +209,7 @@ table.sum th { font: 500 13px var(--body); color: var(--mist); }
 <audio id="player"></audio>
 <script src="/i18n.js"></script>
 <script src="/i18n_hu.js"></script>
+<script src="/i18n_sea.js"></script>
 <script>
 const $ = s => document.querySelector(s);
 let survey = null, view = "quick", poller = null;

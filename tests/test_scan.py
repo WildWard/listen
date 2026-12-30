@@ -1,0 +1,377 @@
+"""Tests for reading recordings and keeping the user's work safe. They make their own small recordings and use a
+stand-in for the Perch model, so they need neither a download nor much time.
+
+Run with:  python -m pytest tests      or      python tests/test_scan.py
+"""
+import json
+import sys
+import tempfile
+import threading
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+import numpy as np
+import soundfile as sf
+from scipy import signal
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from listen import calls, detect, embed, engine, guano, metadata, names, reference, report, server, timestamps  # noqa: E402
+
+RNG = np.random.default_rng(3)
+
+
+def fake_embed(windows, batch=16, progress=None):
+    """Something like Perch: windows that sound alike get vectors that lie close together."""
+    out = np.zeros((len(windows), 1536), np.float32)
+    for i, w in enumerate(windows):
+        p = np.abs(np.fft.rfft(w[:131072])).reshape(-1)[:65536].reshape(1024, 64).max(axis=1)
+        out[i, :1024] = p / (np.linalg.norm(p) + 1e-9)
+    return out
+
+
+embed.embed, embed.ready = fake_embed, lambda: None
+
+
+def recording(path: Path, bats: list[tuple[float, float]], seconds: float = 3.0, sr: int = 384_000, duty: float = .1,
+              ms: float = 10, channels: int = 1, channel: int = 0, seed: int = 0, n_calls: int = 8) -> Path:
+    """bats: (start second, kHz) of a pass of n_calls flat calls. duty: the share of the time the bat is on air."""
+    rng = np.random.default_rng(seed)
+    x = rng.normal(0, 0.002, (int(seconds * sr), channels))
+    n = int(ms / 1000 * sr)
+    for t0, khz in bats:
+        for k in range(n_calls):
+            a = int((t0 + k * ms / 1000 / duty) * sr)
+            if a + n < len(x):
+                x[a:a + n, channel] += 0.3 * signal.windows.tukey(n, .2) * np.sin(2 * np.pi * khz * 1000 * np.arange(n) / sr)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    sf.write(path, x, sr, subtype="PCM_16")
+    return path
+
+
+def folder(*files) -> Path:
+    d = Path(tempfile.mkdtemp())
+    for name, kw in files:
+        recording(d / name, **kw)
+    return d
+
+
+def scan(d: Path, te: int = 1, **kw) -> engine.Survey:
+    s = engine.Survey(d, te)
+    s.scan(progress=lambda m: None, **kw)
+    return s
+
+
+def f_chars(s) -> list:
+    return [p["measures"].get("f_char_khz") for p in s.passes]
+
+
+# ---------- reading and measuring ----------
+
+def test_frequencies_are_right_at_every_sample_rate():
+    """A 192 kHz file must not be read in the mirror image above 96 kHz."""
+    for sr in (192_000, 250_000, 256_000, 384_000, 500_000):
+        for khz in (35, 55, 75, 90):
+            d = folder(("a.wav", dict(bats=[(.5, khz)], sr=sr)))
+            s = scan(d)
+            assert len(s.passes) == 1, (sr, khz, len(s.passes))
+            assert abs(f_chars(s)[0] - khz) < 1.5 and abs(s.passes[0]["peak_khz"] - khz) < 1.5, (sr, khz, f_chars(s), s.passes[0]["peak_khz"])
+
+
+def test_a_bat_that_calls_most_of_the_time_keeps_its_tone():
+    for duty in (.3, .5, .65):
+        s = scan(folder(("a.wav", dict(bats=[(0, 80)], duty=duty, ms=40, n_calls=int(3 * duty / .04)))))   # from the first second to the last
+        assert len(s.passes) == 1 and abs(f_chars(s)[0] - 80) < 1.5 and s.passes[0]["measures"]["shape"] == "CF", (duty, f_chars(s))
+
+
+def test_flac_upper_case_and_other_formats():
+    d = folder(("a.flac", dict(bats=[(.5, 60)])), ("b.WAV", dict(bats=[(.5, 60)])), ("sub/c.Wav", dict(bats=[(.5, 60)])))
+    (d / "d.mp3").write_bytes(b"x")
+    s = scan(d)
+    assert sorted(p["file"].replace("\\", "/") for p in s.passes) == ["a.flac", "b.WAV", "sub/c.Wav"]
+    assert [k["file"] for k in s.skipped] == ["d.mp3"] and "FLAC" in s.skipped[0]["reason"]
+
+
+def test_second_microphone_counts_and_the_same_bat_counts_once():
+    d = Path(tempfile.mkdtemp())
+    recording(d / "only_right.wav", [(.5, 60)], channels=2, channel=1)
+    x, sr = sf.read(recording(d / "both.wav", [(.5, 60)], channels=2))
+    x[:, 1] += x[:, 0] * .5
+    sf.write(d / "both.wav", x, sr, subtype="PCM_16")
+    s = scan(d)
+    assert [(p["file"], p["channel"]) for p in s.passes] == [("both.wav", 0), ("only_right.wav", 1)]
+    assert abs(s.passes[1]["measures"]["f_char_khz"] - 60) < 1.5
+
+
+def test_long_recording_same_passes_as_short_pieces():
+    """A long file is read a minute at a time. A pass on the edge between two blocks must come out whole, once."""
+    bats = [(1, 50), (59.8, 70), (100, 60), (119.96, 80), (150, 45)]
+    s = scan(folder(("long.wav", dict(bats=bats, seconds=155, sr=192_000))))
+    assert len(s.passes) == 5, [(p["start"], p["end"]) for p in s.passes]
+    for p, (t, khz) in zip(s.passes, bats):
+        assert abs(p["start"] - t) < .02 and abs(p["measures"]["f_char_khz"] - khz) < 1.5, (p["start"], t, p["measures"])
+
+
+def test_nonstop_activity_is_cut_into_reviewable_passes():
+    s = scan(folder(("busy.wav", dict(bats=[(.2 + i * .75, 60) for i in range(18)], seconds=15, duty=.12))))
+    assert len(s.passes) >= 3 and all(p["end"] - p["start"] <= detect.MAX_PASS_S + .1 for p in s.passes)
+
+
+def test_damaged_metadata_and_bad_files_never_stop_a_scan():
+    d = folder(("good.wav", dict(bats=[(.5, 60)])), ("odd.wav", dict(bats=[(.5, 60)])))
+    (d / "broken.wav").write_bytes(b"RIFF1234WAVE")
+    (d / "empty.wav").write_bytes(b"")
+    raw = (d / "odd.wav").read_bytes()
+    text = b"GUANO|Version: 1.0\nTE: inf\nTimestamp: 2026-99-99\nLoc Position: north"
+    import struct
+    raw += b"guan" + struct.pack("<I", len(text)) + text + (b"\0" if len(text) % 2 else b"")
+    (d / "odd.wav").write_bytes(raw[:4] + struct.pack("<I", len(raw) - 8) + raw[8:])
+    s = scan(d)
+    assert len(s.passes) == 2 and {k["file"] for k in s.skipped} == {"broken.wav", "empty.wav"}
+
+
+def test_constant_tone_is_read_from_the_tone():
+    """A leaf-nosed bat: 100 kHz held for 4 ms, then a sweep down to 85. Its frequency is 100, not somewhere in the sweep."""
+    sr = 384_000
+    f = np.r_[np.full(int(.0040 * sr), 100e3), np.linspace(100e3, 85e3, int(.0018 * sr))]
+    call = .3 * signal.windows.tukey(len(f), .1) * np.sin(2 * np.pi * np.cumsum(f) / sr)
+    x = np.random.default_rng(1).normal(0, .002, sr)
+    for k in range(8):
+        x[40_000 + k * 20_000: 40_000 + k * 20_000 + len(call)] += call
+    s = calls.summarise(calls.measure_calls(x.astype(np.float32), sr))
+    assert s["shape"] == "CF-FM" and abs(s["f_char_khz"] - 100) < 1, s
+
+
+# ---------- keeping the user's work ----------
+
+def test_rescan_keeps_labels_and_pictures_match():
+    d = folder(("b_20261024_213000.wav", dict(bats=[(.5, 50), (1.9, 90)])))
+    s = scan(d)
+    assert len(s.passes) == 2
+    s.label([0], "Myotis muricola"); s.label([1], "Hipposideros larvatus")
+    old_media = s.media
+    recording(d / "a_20261024_200000.wav", [(.5, 120)])
+    s = engine.Survey(d)
+    s.scan(progress=lambda m: None, again=True)
+    got = {(p["file"], round(p["measures"]["f_char_khz"], -1)): p["label"] for p in s.passes}
+    assert got == {("a_20261024_200000.wav", 120): None, ("b_20261024_213000.wav", 50): "Myotis muricola", ("b_20261024_213000.wav", 90): "Hipposideros larvatus"}
+    assert "2 of your 2 labels" in s.notice and s.media != old_media and not old_media.exists()
+    assert len(list((d / ".wildward" / "backup").glob("*.json"))) == 1
+    assert [p["label"] for p in engine.Survey(d).passes] == [p["label"] for p in s.passes]
+
+
+def test_new_recordings_are_added_without_touching_the_rest():
+    d = folder(("a.wav", dict(bats=[(.5, 50)])))
+    s = scan(d); s.label([0], "Myotis muricola")
+    recording(d / "0_first_by_name.wav", [(.5, 90)])
+    s = engine.Survey(d)
+    assert s.pending() == ["0_first_by_name.wav"]
+    before = (s.media / "0.png").read_bytes()
+    s.scan(progress=lambda m: None)
+    assert [(p["id"], p["file"], p["label"]) for p in s.passes] == [(0, "a.wav", "Myotis muricola"), (1, "0_first_by_name.wav", None)]
+    assert (s.media / "0.png").read_bytes() == before and (s.media / "1.png").exists() and len(s.emb) == 2 and not s.pending()
+
+
+def test_wrong_time_expansion_can_be_corrected():
+    d = Path(tempfile.mkdtemp())
+    x, sr = sf.read(recording(d / "x.wav", [(.5, 60)]))
+    sf.write(d / "x.wav", x, sr // 10, subtype="PCM_16")   # the same sound, stored ten times slower
+    app = server.App()
+
+    def open_(te, rescan=False):
+        assert "ok" in app.open(str(d), te, rescan), app.log
+        while app.state == "scanning":
+            threading.Event().wait(.02)
+        return app.survey
+    assert not open_(1).passes and app.survey.skipped
+    s = open_(10)
+    assert len(s.passes) == 1 and s.time_expansion == 10 and abs(f_chars(s)[0] - 60) < 1.5
+    s.label([0], "Myotis muricola")
+    s = open_(12, rescan=True)   # another factor: the same moment has another time, the label still finds it
+    assert s.time_expansion == 12 and [p["label"] for p in s.passes] == ["Myotis muricola"]
+
+
+def test_a_stopped_or_crashed_scan_goes_on():
+    d = folder(*[(f"{i}.wav", dict(bats=[(.5, 40 + 10 * i)])) for i in range(6)])
+    engine.BATCH_WINDOWS, old = 2, engine.BATCH_WINDOWS
+    read = []
+    real = engine.Survey._read_file
+
+    def crash(self, rel, *a):
+        read.append(rel)
+        if len(read) == 5:
+            raise KeyboardInterrupt   # the power goes
+        return real(self, rel, *a)
+    engine.Survey._read_file = crash
+    try:
+        try:
+            scan(d)
+            raise AssertionError("should have stopped")
+        except KeyboardInterrupt:
+            pass
+        assert not (d / ".wildward" / "survey.json").exists()
+        with open(d / ".wildward" / "scan" / "files.jsonl", "ab") as f:
+            f.write(b'{"file": "4.wav", "pas')   # half a line, as a crash leaves it
+        read[:] = ["-"] * 100
+        s = scan(d)
+    finally:
+        engine.Survey._read_file, engine.BATCH_WINDOWS = real, old
+    assert read[100:] == ["4.wav", "5.wav"], read[100:]
+    assert [round(f) for f in f_chars(s)] == [40, 50, 60, 70, 80, 90] and len(s.emb) == 6
+    fresh = scan(folder(*[(f"{i}.wav", dict(bats=[(.5, 40 + 10 * i)])) for i in range(6)]))
+    assert np.allclose(s.emb, fresh.emb) and not (d / ".wildward" / "scan").exists()
+
+
+def test_a_broken_save_falls_back_to_the_copy_before():
+    d = folder(("a.wav", dict(bats=[(.5, 50), (1.9, 90)])))
+    s = scan(d); s.label([0], "Myotis muricola"); s.label([1], "Hipposideros larvatus")
+    p = d / ".wildward" / "survey.json"
+    p.write_bytes(p.read_bytes()[:200])
+    s = engine.Survey(d)
+    assert [x["label"] for x in s.passes] == ["Myotis muricola", None] and "damaged" in s.notice
+
+
+def test_old_surveys_still_open():
+    """Surveys saved by version 0.5 had the calls inside survey.json and no list of files."""
+    d = folder(("a.wav", dict(bats=[(.5, 50)])))
+    s = scan(d); s.label([0], "Myotis muricola")
+    w = d / ".wildward"
+    j = json.loads((w / "survey.json").read_text(encoding="utf8"))
+    j["passes"][0]["calls"] = s.passes[0]["calls"]
+    for k in ("files", "media"):
+        j.pop(k)
+    j["passes"][0].pop("channel")
+    (w / "survey.json").write_text(json.dumps(j, indent=1), encoding="utf8"); (w / "calls.jsonl").unlink(); (w / "survey.previous.json").unlink()
+    s = engine.Survey(d)
+    assert s.passes[0]["label"] == "Myotis muricola" and s.passes[0]["calls"] and not s.pending() and s.big_spectrogram(0).exists()
+    assert not report.export(s)["problems"]
+
+
+# ---------- not a bat, undo, exports ----------
+
+def test_not_a_bat_goes_nowhere():
+    d = folder(("20261024_213000.wav", dict(bats=[(.5, 50), (1.9, 90)])))
+    s = scan(d)
+    s.label([0], " Noise "); s.label([1], "Myotis muricola")
+    assert s.passes[0]["label"] == names.NOT_A_BAT and s.known_species() == ["Myotis muricola"]
+    out = report.export(s)
+    assert not out["problems"] and out["n_occurrences"] == 1
+    text = lambda k: Path(out[k]).read_text(encoding="utf-8-sig")
+    assert "Not a bat" not in text("occurrences") and "Not a bat" not in text("activity") and "Not a bat" in text("csv")
+    assert sum(sum(h.values()) for h in s.summary()["activity"].values()) == 1
+    s.label([1], "rain")
+    assert guano.export_labelled(s)["files"] == 0 and report.export(s)["n_occurrences"] == 0
+
+
+def test_undo_and_self_check():
+    d = folder(("a.wav", dict(bats=[(.5, 50), (1.9, 90)])))
+    s = scan(d)
+    s.passes[0] |= {"suggestion": "Myotis muricola", "confidence": .9}
+    s.label([0], "Myotis horsfieldii")
+    assert s.self_check()["right"] == 0 and s.self_check()["genus_right"] == 1
+    s.label([0], "Myotis muricola")
+    assert s.self_check()["right"] == 1   # the corrected label counts
+    s.label([0, 1], None, labels=[None, "Myotis muricola"])
+    assert [p["label"] for p in s.passes] == [None, "Myotis muricola"] and s.self_check() is None
+
+
+def test_activity_table_has_effort_and_empty_nights():
+    d = folder(("Site A/20261024_213000.wav", dict(bats=[(.5, 50)])), ("Site A/20261025_003000.wav", dict(bats=[(.5, 50)])),
+               ("Site A/20261025_213000.wav", dict(bats=[])), ("Site B/20261024_213000.wav", dict(bats=[(.5, 90)])))
+    s = scan(d)
+    s.label([p["id"] for p in s.passes], "Myotis muricola")
+    rows = [(r["site"], r["night"], r["species"], r["reviewed_passes"], r["recordings"]) for r in report.activity_rows(s)]
+    assert rows == [("Site A", "2026-10-24", "Myotis muricola", 2, 2), ("Site A", "2026-10-25", "", 0, 1), ("Site B", "2026-10-24", "Myotis muricola", 1, 1)], rows
+
+
+def test_dates_clock_and_open_tables():
+    d = folder(("nodate.wav", dict(bats=[(.5, 50)])))
+    s = scan(d); s.label([0], "Myotis muricola")
+    import csv
+    row = next(csv.DictReader(open(report.export(s)["occurrences"], encoding="utf8")))
+    assert row["eventDate"] == ""   # the day a file was copied is not a day a bat was seen
+    assert timestamps.recording_start(Path("SN12345678_999999_20261024_213000.wav"))[0] == "2026-10-24T21:30:00"
+    assert metadata._AUDIOMOTH.search("Recorded at 21:30:00 24/10/2026 (UTC) during deployment 24E144085F256B7C at medium gain")
+    s = scan(folder(("20261024_133000.wav", dict(bats=[(.5, 50)]))))
+    s.set_context(None, {"clock_h": 8}); assert s.passes[0]["time"]["hour"] == 21
+    s.set_context(None, {"clock_h": 7}); assert s.passes[0]["time"]["hour"] == 20
+    s.set_context(None, {}); assert s.passes[0]["time"]["hour"] == 13
+    s.results.mkdir(exist_ok=True)
+    real = report._table
+    report._table = lambda path, *a, **k: (_ for _ in ()).throw(PermissionError(13, "in use", str(path))) if path.name == "passes.csv" else real(path, *a, **k)
+    try:
+        out = report.export(s)
+    finally:
+        report._table = real
+    assert len(out["problems"]) == 1 and "passes.csv is open" in out["problems"][0] and Path(out["report"]).exists()
+
+
+def test_big_surveys_are_grouped_in_rounds():
+    s = engine.Survey(Path(tempfile.mkdtemp()))
+    centres = RNG.standard_normal((12, 1536))
+    which = RNG.integers(0, 12, 900)
+    s.emb = (centres[which] + .1 * RNG.standard_normal((900, 1536))).astype(np.float32)
+    s.passes = [{"id": i} for i in range(900)]
+    engine.CLUSTER_MAX, old = 200, engine.CLUSTER_MAX
+    try:
+        s.cluster()
+    finally:
+        engine.CLUSTER_MAX = old
+    got = {}
+    for p, w in zip(s.passes, which):
+        got.setdefault(p["cluster"], set()).add(int(w))
+    assert len(got) == 12 and all(len(v) == 1 for v in got.values())
+
+
+def test_reference_library_notices_changes():
+    lib = folder(("Myotis muricola/a.flac", dict(bats=[(.5, 50)])), ("Hipposideros larvatus/b.wav", dict(bats=[(.5, 90)])))
+    said = []
+    r = reference.build(lib, 1, progress=said.append)
+    assert r["species"] == ["Hipposideros larvatus", "Myotis muricola"] and len(r["X"]) == 2
+    reference.build(lib, 1, progress=said.append); assert "cache" in said[-1]
+    (lib / "Myotis muricola" / "te.txt").write_text("2")
+    F = sorted(reference.build(lib, 1, progress=said.append)["F"][:, 0])
+    assert "cache" not in said[-1] and abs(F[0] - 90) < 1.5 and abs(F[1] - 100) < 1.5, F   # 50 kHz stored twice too slow is 100
+
+
+# ---------- the local server ----------
+
+def test_only_our_own_page_may_talk_to_listen():
+    d = folder(("a.wav", dict(bats=[(.5, 50)])))
+    app = server.App(scan(d))
+    srv = server.serve(app, 0)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{app.port}"
+
+    def ask(path, body=None, **headers):
+        req = urllib.request.Request(url + path, data=body, headers=headers)
+        try:
+            with urllib.request.urlopen(req, timeout=20) as r:
+                return r.status, r.read()
+        except urllib.error.HTTPError as e:
+            return e.code, e.read()
+    label = json.dumps({"passes": [0], "label": "Evil"}).encode()
+    js = {"Content-Type": "application/json"}
+    try:
+        assert ask("/api/label", label, **{"Content-Type": "text/plain"})[0] == 403
+        assert ask("/api/label", label, Origin="https://example.com", **js)[0] == 403
+        assert ask("/api/survey", Host="evil.example.com")[0] == 403
+        assert app.survey.passes[0]["label"] is None
+        assert ask("/api/label", label.replace(b"Evil", b"Myotis"), Origin=url, **js)[0] == 200 and app.survey.passes[0]["label"] == "Myotis"
+        assert ask("/api/label", b"not json", **js)[0] == 500      # an answer, not silence
+        assert ask("/media/..%2f..%2fsurvey.json")[0] == 404
+        second = server.App(); second.port = 1                      # a second window on the same folder
+        assert "already open" in second.open(str(d), 1, False)["error"]
+        assert ask("/")[0] == 200 and ask("/logo.png")[0] == 200
+    finally:
+        srv.shutdown(); srv.server_close()
+    assert "ok" in second.open(str(d), 1, False)                    # the first window is gone
+
+
+if __name__ == "__main__":
+    only = sys.argv[1:]
+    for name, fn in list(globals().items()):
+        if name.startswith("test_") and (not only or any(o in name for o in only)):
+            fn()
+            print("ok ", name)
