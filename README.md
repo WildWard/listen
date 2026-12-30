@@ -4,7 +4,7 @@
 
 ![Quick review in WildWard Listen: a spectrogram of bat calls, the suggested species below it, and one button to confirm](docs/quick-review.jpg)
 
-*Quick review of a horseshoe bat from southern Vietnam. The suggestion, Rhinolophus affinis, is right: in the five recordings from there that we measured, it calls at 81 to 82 kHz. The library of this demo holds it only from Malaysia, at about 73 kHz (the marks on the right). Recording by Neil M. Furey (ChiroVox A005152), CC BY 4.0.*
+*Quick review of a horseshoe bat from southern Vietnam. The suggestion, Rhinolophus affinis, is right. In the five recordings from there that we measured, the species calls at 81 to 82 kHz. The library of this demo holds it only from Malaysia, at about 73 kHz (the marks on the right). Recording by Neil M. Furey (ChiroVox A005152), CC BY 4.0.*
 
 Point it at a folder of recordings. It finds the bat passes, measures every call, puts passes that sound alike together and suggests a species. **You decide.** Every answer teaches it, on your computer and nowhere else.
 
@@ -63,7 +63,7 @@ python -m venv .venv
 
 ## Your first survey
 
-**The scan** takes roughly a second for every pass it finds on our laptop (an Intel i7 of 2023, nothing else running), so about an hour for an evening with 3,000 passes. Older laptops need longer. You can stop it and go on later.
+**The scan** takes roughly a second for every pass it finds, so about an hour for an evening with 3,000 passes. That is on our laptop (an Intel i7 of 2023, nothing else running), older ones need longer. You can stop it and go on later.
 
 **The first suggestions** come once Listen knows two species. Name passes of two species yourself, or click *Reference library* and give it a folder of calls you have identified. It shows percentages once it knows five species.
 
