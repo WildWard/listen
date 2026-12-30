@@ -135,14 +135,19 @@ def _khz(p: dict) -> float:
 
 
 def _fingerprint(path: Path) -> str | None:
-    """Recognises a recording after it was moved or renamed: its size and three small pieces of its sound."""
+    """Recognises a recording after it was moved or renamed: its size and 32 small pieces of its sound."""
     try:
-        size = path.stat().st_size
+        size, silent = path.stat().st_size, 0
         h = hashlib.blake2b(str(size).encode(), digest_size=8)
         with open(path, "rb") as f:
-            for part in (0.25, 0.5, 0.75):
-                f.seek(int(size * part))
-                h.update(f.read(16384))
+            for k in range(32):
+                f.seek(int(size * (k + .5) / 32))
+                h.update(part := f.read(4096))
+                silent += not any(part)
+            if silent > 8:   # a recorder that writes silence between its triggers: only the whole file tells two nights apart
+                f.seek(0)
+                while part := f.read(1 << 20):
+                    h.update(part)
         return h.hexdigest()
     except OSError:
         return None
@@ -424,12 +429,21 @@ class Survey:
     def follow_moves(self) -> None:
         """Recordings that were moved or renamed since the last scan keep their passes and labels. They are recognised by their content
         (in older surveys by name, size and date). When two recordings could be meant, nothing is guessed."""
-        gone = {rel: i for rel, i in self.files.items() if not (self.folder / rel).exists()}
-        if not gone:
+        there = {str(p.relative_to(self.folder)): p for p in detect.audio_files(self.folder)[0]}
+        if not (gone := {rel: i for rel, i in self.files.items() if rel not in there}):
             return
+        # "river" is now "River", or the survey was made on a Mac, where folders are written with / : still the same place
+        plain, spelled = lambda rel: rel.replace("\\", "/").casefold(), {}
+        for rel in there:
+            spelled.setdefault(plain(rel), []).append(rel)
+        to = {rel: new[0] for rel, i in gone.items() if len(new := spelled.get(plain(rel), [])) == 1 and new[0] not in self.files
+              and i.get("print") in (None, _fingerprint(there[new[0]]))}
+        if to:
+            self._rename(to)
+            gone = {rel: i for rel, i in gone.items() if rel not in to}
         known, by_print, by_name = self._known(), {}, {}
-        for path in detect.audio_files(self.folder)[0]:
-            if (rel := str(path.relative_to(self.folder))) not in known:
+        for rel, path in there.items():
+            if rel not in known:
                 st = _stamp(path)
                 by_print.setdefault(_fingerprint(path), []).append(rel)
                 by_name.setdefault((path.name, st["size"], st["changed"]), []).append(rel)
@@ -440,10 +454,13 @@ class Survey:
         to = {rel: new[0] for rel, i in gone.items() if len(new := key(rel, i)[0].get(key(rel, i)[1], [])) == 1 and wanted.count(key(rel, i)[1]) == 1}
         if not to:
             return
-        self.files, self.files_meta = ({to.get(k, k): v for k, v in d.items()} for d in (self.files, self.files_meta))
-        for x in [*self.passes, *self.lost]:
-            x["file"] = to.get(x["file"], x["file"])
         self.notice = self.notice or f"{len(to)} recordings were moved or renamed. Their passes and labels moved with them."
+        self._rename(to)
+
+    def _rename(self, to: dict) -> None:
+        self.files, self.files_meta = ({to.get(k, k): v for k, v in d.items()} for d in (self.files, self.files_meta))
+        for x in [*self.passes, *self.lost, *self.skipped]:
+            x["file"] = to.get(x["file"], x["file"])
         self.save(everything=False)
 
     def missing(self) -> int:

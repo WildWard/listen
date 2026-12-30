@@ -589,6 +589,27 @@ def test_moved_recordings_are_not_counted_twice():
     app.open(str(d), None, False); assert app.survey.missing() == 1 and "no longer in the folder" in app.survey.notice
 
 
+def test_two_nights_of_a_triggered_recorder_are_two_recordings():
+    def triggered(path, at, khz):   # full length, digital silence wherever nothing was triggered
+        sr = 250_000; x = np.zeros(10 * sr); n = sr // 2; a = int(at * sr); x[a:a + n] = np.random.default_rng(int(khz)).normal(0, .002, n)
+        for k in range(5): b = a + int((.03 + .09 * k) * sr); x[b:b + 2000] += .3 * np.sin(2 * np.pi * khz * 1000 * np.arange(2000) / sr) * np.hanning(2000)
+        sf.write(path, x, sr, subtype="PCM_16"); return path
+    d = Path(tempfile.mkdtemp()); a = triggered(d / "20261024_213000.wav", 1.1, 45); s = scan(d); s.label([s.passes[0]["id"]], "Myotis muricola")
+    a.unlink(); triggered(d / "20261025_213000.wav", 3.3, 90); assert (d / "20261025_213000.wav").stat().st_size == next(iter(s.files.values()))["size"]
+    s = engine.Survey(d); s.follow_moves(); assert [(p["file"], p["label"]) for p in s.passes] == [("20261024_213000.wav", "Myotis muricola")], s.passes
+
+
+def test_a_folder_spelled_differently_is_the_same_folder():
+    d = folder(("river/a.wav", dict(bats=[(.5, 45)])), ("river/b.wav", dict(bats=[(.5, 60)], seed=1))); s = scan(d); s.label([p["id"] for p in s.passes], "Myotis muricola")
+    (d / "river").rename(d / "x"); (d / "x").rename(d / "River")
+    s = engine.Survey(d); s.follow_moves(); s.scan(progress=lambda m: None)
+    assert [(Path(p["file"]).parts[0], p["label"]) for p in s.passes] == [("River", "Myotis muricola")] * 2, [(p["file"], p["label"]) for p in s.passes]
+    j = json.loads(s.state_path.read_text(encoding="utf8")); turn = lambda x: x.replace("\\", "/") if os.sep == "\\" else x.replace("/", "\\")     # made on another kind of computer
+    for p in j["passes"]: p["file"] = turn(p["file"])
+    j["files"] = {turn(k): v for k, v in j["files"].items()}; j["files_meta"] = {turn(k): v for k, v in j["files_meta"].items()}; s.state_path.write_text(json.dumps(j), encoding="utf8")
+    s = engine.Survey(d); s.follow_moves(); s.scan(progress=lambda m: None); assert len(s.passes) == 2 and all(p["label"] for p in s.passes) and not s.missing(), [p["file"] for p in s.passes]
+
+
 def test_a_new_card_with_the_same_file_names_gets_no_old_labels():
     d = folder(("M00001.wav", dict(bats=[(.5, 50)])), ("M00002.wav", dict(bats=[(.5, 55)])))
     scan(d).label([0, 1], "Myotis muricola")

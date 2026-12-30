@@ -6,7 +6,7 @@
 - Scanning again keeps your labels (until 0.5 it deleted them). Labels that find no pass, because a setting was wrong for example, are kept and tried again next time. A copy of the survey is made first.
 - New recordings in a folder are found and added without touching the rest. A file that was still being copied is tried again.
 - Saving can no longer destroy a survey when the computer crashes or the disk is full.
-- Recordings that were moved or renamed keep their passes and labels. A new memory card with the same file names gets none of the old ones.
+- Recordings that were moved or renamed keep their passes and labels. A new memory card with the same file names gets none of the old ones. A folder that is spelled differently (river, River) or a survey made on a Mac is still the same survey.
 - A damaged file can no longer lock a survey, and when a scan fails, the saved survey stays open.
 - A scan that was stopped or crashed goes on where it was. There is a Stop button, a progress bar and the time left.
 - The same survey cannot be open in two windows, where one would overwrite the other.
