@@ -942,10 +942,10 @@ class Survey:
 
     def _shared_levels(self) -> int:
         """How many folder levels all recordings have in common. Those cannot tell places apart."""
-        files = set(self.files) | {p["file"] for p in self.passes} | set(self.files_meta)
-        if self._shared[0] != files:
-            folders = [Path(f).parts[:-1] for f in files]
-            self._shared = files, len(os.path.commonprefix(folders)) if folders else 0
+        now = (self.files, len(self.files), len(self.passes), len(self.files_meta))   # asked for every pass, so it must cost nothing
+        if self._shared[0] is None or self._shared[0][0] is not now[0] or self._shared[0][1:] != now[1:]:
+            folders = [Path(f).parts[:-1] for f in set(self.files) | {p["file"] for p in self.passes} | set(self.files_meta)]
+            self._shared = now, len(os.path.commonprefix(folders)) if folders else 0
         return self._shared[1]
 
     def bat_passes(self) -> list[dict]:

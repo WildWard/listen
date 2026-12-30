@@ -9,6 +9,7 @@ import shutil
 import sys
 import tempfile
 import threading
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -651,6 +652,11 @@ def test_sites_are_places_not_dates():
     assert sites("20261024/River/a.wav", "20261025/River/a.wav", "20261025/Cave/a.wav") == ["River", "River", "Cave"]
     assert sites("Plot 1/Night 1/a.wav", "Plot 1/Night 2/a.wav", "Plot 2/Night 1/a.wav") == ["Plot 1", "Plot 1", "Plot 2"]
     assert sites("20261024/a.wav", "20261025/a.wav") == [None, None] and sites("a.wav", "River/b.wav") == [None, "River"] and sites("River/a.wav") == ["River"]
+
+
+def test_asking_for_the_site_is_quick_in_a_big_survey():
+    s = engine.Survey(Path(tempfile.mkdtemp())); s.files = {str(Path(f"River/{i % 40}/{i}.wav")): {} for i in range(3000)}; s.passes = [{"file": f} for f in s.files for _ in range(4)]
+    t = time.time(); [s.site_of(p["file"]) for p in s.passes]; assert time.time() - t < 1.5
 
 
 def test_wind_part_leaves_out_copy_dates_and_what_is_not_a_bat():

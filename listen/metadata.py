@@ -54,8 +54,8 @@ def _guano(text: str) -> dict:
     if "Timestamp" in kv:
         try:  # ISO 8601, possibly with a UTC offset: keep the local wall clock
             t = datetime.fromisoformat(kv["Timestamp"].replace("Z", "+00:00"))
-            if t.utcoffset() is not None and not t.utcoffset():
-                out["utc"] = True
+            if t.utcoffset() is not None:
+                out["utc"] = not t.utcoffset()   # what stands here beats the AudioMoth comment: in Listen's own copies the hours are in already
             out["time"] = t.replace(tzinfo=None).isoformat()
         except ValueError:
             pass
