@@ -1,11 +1,17 @@
 """A survey: a folder of recordings, the passes found in them, clusters, labels and suggestions.
 
 Everything is saved in <folder>/.wildward/ so work survives closing the app:
-  survey.json      passes, clusters, labels, suggestions
-  embeddings.npy   one Perch embedding per pass (mean of its windows)
-  media/           spectrogram PNGs and slowed WAVs per pass
+  survey.json       passes, clusters, labels, suggestions (survey.previous.json: the copy before the last change)
+  calls.jsonl       the measured calls, one line per pass
+  embeddings.npy    one Perch embedding per pass (mean of its windows)
+  media*/           spectrogram PNGs and slowed WAVs per pass
+  scan/             a scan that is still running, saved file by file, so it can go on where it stopped
+  backup/           survey.json as it was before each "scan again"
+What the user takes away (tables, report) goes to <folder>/WildWard results/.
 """
 import json
+import os
+import shutil
 import time
 from datetime import datetime, timedelta
 from dataclasses import asdict
@@ -18,9 +24,11 @@ from sklearn.pipeline import make_pipeline
 from sklearn.impute import SimpleImputer
 from sklearn.preprocessing import StandardScaler
 
-from . import calls as callmod, detect, embed, media, metadata, reference as refmod, timestamps
+from . import calls as callmod, detect, embed, media, metadata, names, reference as refmod, timestamps
 
-AUDIO_EXT = {".wav", ".WAV"}
+BATCH_WINDOWS = 48        # call windows sent to Perch at once; after each batch the scan is saved
+CLUSTER_MAX = 6000        # passes compared all against all; a bigger survey is grouped in rounds of this size
+CONTEXT_S = 0.6           # sound around a pass, used to judge the background noise
 UNUSUAL_GAP = 0.05   # flag constant-frequency calls at least 5% from every known species' frequency
 MIN_CF_KHZ = 25.0
 # Open-air foragers: the bats that hunt high in open space, the group found flying inside the turbine
@@ -87,15 +95,112 @@ def clean_context(ctx: dict) -> dict:
     note = str(ctx.get("note") or "").strip()[:200]
     if note:
         out["note"] = note
+    try:
+        c = float(ctx.get("clock_h") or 0)
+        if c and -14 <= c <= 14:
+            out["clock_h"] = c
+    except (TypeError, ValueError):
+        pass
     if ctx.get("region") in REGIONS:
         out["region"] = ctx["region"]
     return out
+
+
+def _write(path: Path, fill, keep: Path | None = None) -> None:
+    """Write a file through a temporary one, so there is always one whole version on disk. keep: where the old one goes."""
+    tmp = path.with_name(path.name + ".tmp")
+    with open(tmp, "wb") as f:
+        fill(f)
+        f.flush()
+        os.fsync(f.fileno())
+    for attempt in range(6):
+        try:
+            if keep and path.exists():
+                os.replace(path, keep)
+            os.replace(tmp, path)
+            return
+        except PermissionError:   # a virus scanner or sync program has it open for a moment
+            if attempt == 5:
+                raise
+            time.sleep(0.2 * (attempt + 1))
+
+
+class _Partial:
+    """A scan in progress, on disk. One line per recording in files.jsonl, its pass embeddings in emb.f32; the
+    embeddings are written first, so a line that is there always has its numbers too."""
+
+    def __init__(self, survey: "Survey", again: bool):
+        self.dir = survey.dir / "scan"
+        self.log, self.emb_file, self.about = self.dir / "files.jsonl", self.dir / "emb.f32", self.dir / "about.json"
+        about = {"again": again, "te": survey.time_expansion, "first_id": len(survey.passes)}
+        stored = {}
+        try:
+            stored = json.loads(self.about.read_text(encoding="utf8"))
+        except (OSError, ValueError):
+            pass
+        if {k: stored.get(k) for k in about} != about:   # nothing there, or left over from another kind of scan
+            self.remove()
+            self.dir.mkdir(parents=True, exist_ok=True)
+            stored = about | {"media": f"media {datetime.now():%Y%m%d %H%M%S}" if again else survey.media.name}
+            self.about.write_text(json.dumps(stored), encoding="utf8")
+        self.media_name = stored["media"]
+        self.records, good = [], 0
+        if self.log.exists():
+            have = self.emb_file.stat().st_size // (1536 * 4) if self.emb_file.exists() else 0
+            n = 0
+            with open(self.log, "rb") as f:
+                for line in f:
+                    try:
+                        r = json.loads(line)
+                    except ValueError:
+                        break
+                    if not line.endswith(b"\n") or n + len(r.get("passes", [])) > have:
+                        break
+                    n, good = n + len(r.get("passes", [])), good + len(line)
+                    self.records.append(r)
+            os.truncate(self.log, good)
+            if self.emb_file.exists():
+                os.truncate(self.emb_file, n * 1536 * 4)
+        self.done = {r["file"] for r in self.records}
+
+    @property
+    def n_passes(self) -> int:
+        return sum(len(r.get("passes", [])) for r in self.records)
+
+    def add(self, batch: list[dict], W: np.ndarray) -> None:
+        """Save a few recordings with the Perch embeddings of all their windows (averaged per pass here)."""
+        if not batch:
+            return
+        rows, at = [], 0
+        for r in batch:
+            for p in r.get("passes", []):
+                rows.append(W[at: at + p["n_windows"]].mean(axis=0))
+                at += p["n_windows"]
+        with open(self.emb_file, "ab") as f:
+            if rows:
+                f.write(np.stack(rows).astype(np.float32).tobytes())
+            f.flush()
+            os.fsync(f.fileno())
+        with open(self.log, "ab") as f:
+            f.write("".join(json.dumps(r, separators=(",", ":")) + "\n" for r in batch).encode("utf8"))
+        self.records += batch
+
+    def finish(self) -> tuple[list[dict], np.ndarray]:
+        emb = np.fromfile(self.emb_file, np.float32).reshape(-1, 1536) if self.emb_file.exists() else np.zeros((0, 1536), np.float32)
+        return self.records, emb
+
+    def close(self) -> None:
+        self.records = []
+
+    def remove(self) -> None:
+        shutil.rmtree(self.dir, ignore_errors=True)
 
 
 class Survey:
     def __init__(self, folder: Path, time_expansion: int = 1):
         self.folder = Path(folder)
         self.dir = self.folder / ".wildward"
+        self.results = self.folder / "WildWard results"
         self.media = self.dir / "media"
         self.state_path = self.dir / "survey.json"
         self.time_expansion = time_expansion
@@ -108,18 +213,45 @@ class Survey:
         self.reference: dict | None = None
         self.context: dict = {"survey": {}, "sites": {}}   # recording conditions: survey-wide, then per detector
         self.second: dict | None = None   # optional second opinion model: {path, name, species}
-        if self.state_path.exists():
+        self.files: dict[str, dict] = {}   # every recording scanned: size, changed, seconds, start time
+        self.notice: str | None = None     # something the user should know when the survey opens
+        self.stop = False                  # set by the Stop button; the scan ends after the file it is reading
+        if self.state_path.exists() or self.previous_path.exists():
             self._load()
 
+    @property
+    def previous_path(self) -> Path:
+        return self.dir / "survey.previous.json"
+
     # ---------- persistence ----------
+    def _read_state(self) -> dict:
+        try:
+            return json.loads(self.state_path.read_text(encoding="utf8"))
+        except (OSError, ValueError):
+            if not self.previous_path.exists():
+                raise ValueError(f"The saved results in {self.dir} cannot be read, and there is no earlier copy.") from None
+            s = json.loads(self.previous_path.read_text(encoding="utf8"))
+            self.notice = "The saved results were damaged, so the copy from just before was opened. Please check your last labels."
+            return s
+
     def _load(self) -> None:
-        s = json.loads(self.state_path.read_text(encoding="utf8"))
+        s = self._read_state()
         self.passes, self.skipped = s["passes"], s.get("skipped", [])
-        self.files_meta = s.get("files_meta", {})
+        self.files_meta, self.files = s.get("files_meta", {}), s.get("files", {})
         self.context = s.get("context") or {"survey": {}, "sites": {}}
         self.second = s.get("second_opinion")
         self.time_expansion = s.get("time_expansion", self.time_expansion)
-        self.emb = np.load(self.dir / "embeddings.npy")
+        self.media = self.dir / Path(s.get("media") or "media").name
+        self.emb = np.load(self.dir / "embeddings.npy") if (self.dir / "embeddings.npy").exists() else self.emb
+        if len(self.emb) != len(self.passes):
+            raise ValueError(f"The saved results in {self.dir} do not fit together. Scan the folder again; your labels are kept.")
+        calls_file = self.dir / "calls.jsonl"
+        if calls_file.exists():
+            with calls_file.open(encoding="utf8") as f:
+                rows = [json.loads(line) for line in f]
+            if len(rows) == len(self.passes):
+                for p, c in zip(self.passes, rows):
+                    p["calls"] = c
         self.reference_path, self.reference_te = s.get("reference_path"), s.get("reference_te", 1)
         if self.reference_path and Path(self.reference_path).is_dir():
             try:  # cached, so this is quick
@@ -128,59 +260,178 @@ class Survey:
                 self.reference = None
         self.suggest()   # refresh suggestions and flags: surveys saved by older versions lack genus and unusual fields
 
-    def save(self) -> None:
+    def save(self, everything: bool = True) -> None:
+        """Write the survey so that a crash or a full disk can never destroy it: the new version is written next to
+        the old one and only then takes its place. everything=False leaves out what labels don't change."""
         self.dir.mkdir(exist_ok=True)
-        self.state_path.write_text(json.dumps({"passes": self.passes, "skipped": self.skipped,
-                                               "time_expansion": self.time_expansion, "reference_path": self.reference_path,
-                                               "files_meta": self.files_meta, "context": self.context, "second_opinion": self.second,
-                                               "reference_te": self.reference_te, "saved": time.time()},
-                                              indent=1), encoding="utf8")
-        np.save(self.dir / "embeddings.npy", self.emb)
+        if everything:
+            _write(self.dir / "embeddings.npy", lambda f: np.save(f, self.emb))
+            _write(self.dir / "calls.jsonl", lambda f: f.writelines((json.dumps(p.get("calls", []), separators=(",", ":")) + "\n").encode("utf8")
+                                                                    for p in self.passes))
+        state = json.dumps({"passes": [{k: v for k, v in p.items() if k != "calls"} for p in self.passes], "skipped": self.skipped,
+                            "time_expansion": self.time_expansion, "reference_path": self.reference_path,
+                            "files_meta": self.files_meta, "files": self.files, "media": self.media.name, "context": self.context,
+                            "second_opinion": self.second, "reference_te": self.reference_te, "saved": time.time()},
+                           separators=(",", ":")).encode("utf8")
+        _write(self.state_path, lambda f: f.write(state), keep=self.previous_path)
 
     # ---------- processing ----------
-    def scan(self, progress=print) -> None:
-        """Find passes in every recording, make media, embed with Perch, cluster."""
-        files = sorted(p for p in self.folder.rglob("*") if p.suffix in AUDIO_EXT and ".wildward" not in p.parts)
+    def te_for(self, rel: str) -> int:
+        """Time expansion of one recording: what the detector wrote into the file, else what the user picked."""
+        return int(self.files_meta.get(rel, {}).get("time_expansion") or self.time_expansion or 1)
+
+    def unfinished(self) -> dict | None:
+        """How a scan that was stopped or crashed had been started: {'again': bool, 'te': int}, or None."""
+        try:
+            return json.loads((self.dir / "scan" / "about.json").read_text(encoding="utf8"))
+        except (OSError, ValueError):
+            return None
+
+    def pending(self) -> list[str]:
+        """Recordings in the folder that no scan has read yet (a new memory card, or a scan that was stopped)."""
+        known = set(self.files) | {p["file"] for p in self.passes} | set(self.files_meta) | {s["file"] for s in self.skipped}
+        return [rel for rel in (str(p.relative_to(self.folder)) for p in detect.audio_files(self.folder)[0]) if rel not in known]
+
+    def _read_file(self, rel: str, first_id: int, media_dir: Path) -> tuple[dict, list[np.ndarray]]:
+        """Everything Listen wants to know about one recording, and the call windows for Perch."""
+        path = self.folder / rel
+        meta = metadata.read(path)
+        te = self.time_expansion
+        if meta.get("time_expansion", 1) > 1:
+            te = meta["time_expansion"]   # the detector knows better than the menu
+        else:
+            meta.pop("time_expansion", None)
+        rec = detect.Recording(path, te)
+        start = timestamps.recording_start(path, meta)
+        out = {"file": rel, "meta": meta, "passes": [], "info": {"seconds": round(rec.duration, 2), "start": start[0], "source": start[1]}}
+        windows = []
+        for p in detect.find_in(rec, rel):
+            pid = first_id + len(out["passes"])
+            offset = max(0.0, p.start - CONTEXT_S)
+            around = rec.segment(offset, p.end + CONTEXT_S, p.channel)
+            clip = around[int((p.start - offset) * detect.SR): int((p.end - offset) * detect.SR)]
+            p.peak_khz = round(detect.peak_frequency_khz(clip, rec.real_sr), 1)
+            media.spectrogram_png(clip[: detect.SR * 2], media_dir / f"{pid}.png")
+            media.slowed_wav(clip[: detect.SR * 2], media_dir / f"{pid}.wav")
+            measured = callmod.measure_calls(clip, rec.real_sr, around)
+            summary = callmod.summarise(measured)
+            own = detect.pass_windows(around, p, offset=offset)
+            out["passes"].append(asdict(p) | {
+                "label": None, "suggestion": None, "confidence": None, "cluster": None, "n_windows": len(own),
+                "time": timestamps.at(start, p.start), "measures": summary, "sound": callmod.sound_type(summary),
+                "calls": callmod.as_rows(measured, callmod.dominant(measured) if measured else [])[:60]})
+            windows += own
+        return out, windows
+
+    def scan(self, progress=print, again: bool = False, report=None) -> None:
+        """Read the recordings that are not in the survey yet, find passes, make media, embed with Perch, cluster.
+        again=True reads every recording afresh and then puts the expert's labels back on the same passes.
+        The work is saved every few files: a scan that was stopped, or crashed, goes on where it was.
+        report(done, total, seconds left) feeds the progress bar."""
+        self.stop = False
+        old = None
+        if again and self.passes:
+            old = {"passes": self.passes, "te": {r: self.te_for(r) for r in {p["file"] for p in self.passes}}, "media": self.media}
+            self._backup()
+        if again:
+            self.passes, self.emb, self.skipped, self.files_meta, self.files = [], np.zeros((0, 1536), np.float32), [], {}, {}
+            self.second = None
+        part = _Partial(self, again)
+        if again:
+            self.media = self.dir / part.media_name
         self.media.mkdir(parents=True, exist_ok=True)
-        passes, windows, owner = [], [], []
-        self.files_meta = {}
-        for n, f in enumerate(files, 1):
-            rel = str(f.relative_to(self.folder))
+        ours, other = detect.audio_files(self.folder)
+        have = set(self.files) | {p["file"] for p in self.passes} | set(self.files_meta) | {s["file"] for s in self.skipped} | part.done
+        todo = [str(p.relative_to(self.folder)) for p in ours if str(p.relative_to(self.folder)) not in have]
+        total, t0, last_save = len(todo) + len(part.done), time.time(), time.time()
+        if todo:
+            progress("Loading the sound model")
+            embed.ready()   # before reading anything: if this cannot work, say so now and not after an hour
+        batch, windows, n_passes = [], [], len(self.passes) + part.n_passes
+        for n, rel in enumerate(todo, len(part.done) + 1):
+            if self.stop:
+                break
             try:
-                x = detect.load(f, self.time_expansion)
+                rec, own = self._read_file(rel, n_passes, self.media)
             except Exception as e:  # unreadable or wrong rate: report it, keep going
-                self.skipped.append({"file": rel, "reason": str(e)})
+                rec, own = {"file": rel, "reason": str(e) or type(e).__name__}, []
+            batch.append(rec)
+            windows += own
+            n_passes += len(rec.get("passes", []))
+            if len(windows) >= BATCH_WINDOWS or time.time() - last_save > 60:
+                part.add(batch, embed.embed(windows))
+                batch, windows, last_save = [], [], time.time()
+            progress(f"read {n}/{total} files, {n_passes} passes")
+            if report:
+                report(n, total, (time.time() - t0) / (n - total + len(todo)) * (total - n))
+        part.add(batch, embed.embed(windows))
+        if self.stop:
+            part.close()
+            return
+        records, emb = part.finish()
+        for r in records:
+            rel = r["file"]
+            if "reason" in r:
+                self.skipped.append({"file": rel, "reason": r["reason"]})
                 continue
-            meta = metadata.read(f)
-            if meta:
-                self.files_meta[rel] = meta
-            file_time = timestamps.recording_start(f, meta)
-            for p in detect.find_passes(x, rel):
-                pid = len(passes)
-                clip = x[int(p.start * detect.SR): int(p.end * detect.SR)]
-                media.spectrogram_png(clip[: detect.SR * 2], self.media / f"{pid}.png")
-                media.slowed_wav(clip[: detect.SR * 2], self.media / f"{pid}.wav")
-                measured = callmod.measure_calls(clip)
-                summary = callmod.summarise(measured)
-                d = asdict(p) | {"id": pid, "label": None, "suggestion": None, "confidence": None, "cluster": None,
-                                 "time": timestamps.at(file_time, p.start), "measures": summary,
-                                 "sound": callmod.sound_type(summary),
-                                 "calls": callmod.as_rows(measured, callmod.dominant(measured) if measured else [])[:60]}
-                passes.append(d)
-                for w in detect.pass_windows(x, p):
-                    windows.append(w)
-                    owner.append(pid)
-            progress(f"read {n}/{len(files)} files, {len(passes)} passes")
-        self.passes = passes
-        self.second = None   # new passes: the old second opinions no longer fit, ask again from its page
-        if windows:
-            progress(f"listening to {len(windows)} call windows with Perch")
-            W = embed.embed(np.stack(windows), progress=lambda a, b: progress(f"embedded {a}/{b}"))
-            owner = np.array(owner)
-            self.emb = np.stack([W[owner == i].mean(axis=0) for i in range(len(passes))])
+            self.files[rel] = r["info"]
+            if r["meta"]:
+                self.files_meta[rel] = r["meta"]
+            for p in r["passes"]:
+                p.pop("n_windows", None)
+                self.passes.append({"id": len(self.passes)} | p)
+        self.emb = np.concatenate([self.emb, emb]) if len(emb) else self.emb
+        listed = {s["file"] for s in self.skipped}
+        self.skipped += [{"file": rel, "reason": f"{p.suffix.lower()} files cannot be read yet. Save them as WAV or FLAC."}
+                         for p in other if (rel := str(p.relative_to(self.folder))) not in listed]
+        if old:
+            self._carry_labels(old)
+        self.apply_clock()
         self.cluster()
-        self.flag_unusual()
+        self.suggest()
         self.save()
+        part.remove()
+        if old and old["media"] != self.media and old["media"].parent == self.dir:
+            shutil.rmtree(old["media"], ignore_errors=True)   # pictures of the old scan, all drawn by Listen
+
+    def _backup(self) -> None:
+        if self.state_path.exists():
+            d = self.dir / "backup"
+            d.mkdir(exist_ok=True)
+            shutil.copy2(self.state_path, d / f"survey {datetime.now():%Y-%m-%d %H%M%S}.json")
+
+    def _carry_labels(self, old: dict) -> None:
+        """After a rescan: give every new pass the label its old self had (same recording, overlapping in time)."""
+        by_file = {}
+        for p in self.passes:
+            by_file.setdefault(p["file"], []).append(p)
+        labelled, kept = [p for p in old["passes"] if p.get("label")], 0
+        for o in labelled:
+            k = old["te"].get(o["file"], 1) / self.te_for(o["file"])   # with another factor the same moment has another time
+            a, b, best, share = o["start"] * k, o["end"] * k, None, 0.0
+            for p in by_file.get(o["file"], []):
+                both = min(b, p["end"]) - max(a, p["start"])
+                part = both / max(1e-6, min(b - a, p["end"] - p["start"]))
+                same = p.get("channel", 0) == o.get("channel", 0)
+                if part > 0.5 and (part + same, both) > (share, 0) and not p["label"]:
+                    best, share = p, part + same
+            if best:
+                best["label"], kept = o["label"], kept + 1
+                if o.get("check"):
+                    best["check"] = o["check"]
+        if labelled:
+            self.notice = f"{kept} of your {len(labelled)} labels were put back after the new scan." + (
+                "" if kept == len(labelled) else " The survey as it was before is in .wildward/backup.")
+
+    def apply_clock(self) -> None:
+        """Work out every pass time from the recording's start, plus the hours the user says the detector's clock was off."""
+        shift = float(self.context.get("survey", {}).get("clock_h") or 0)
+        for p in self.passes:
+            tm = p.get("time") or {}
+            raw = tm.get("raw") or tm.get("iso")
+            if raw:
+                t = datetime.fromisoformat(raw) + timedelta(hours=shift)
+                p["time"] = {"iso": t.isoformat(timespec="seconds"), "hour": t.hour, "source": tm.get("source")} | ({"raw": raw} if shift else {})
 
     def remake_media(self) -> None:
         """Redraw spectrograms and audio clips from the recordings, without re-running detection."""
@@ -189,19 +440,19 @@ class Survey:
         for p in self.passes:
             by_file.setdefault(p["file"], []).append(p)
         for rel, ps in by_file.items():
-            x = detect.load(self.folder / rel, self.time_expansion)
+            rec = detect.Recording(self.folder / rel, self.te_for(rel))
             for p in ps:
-                clip = x[int(p["start"] * detect.SR): int(p["end"] * detect.SR)][: detect.SR * 2]
+                clip = rec.segment(p["start"], min(p["end"], p["start"] + 2), p.get("channel", 0))
                 media.spectrogram_png(clip, self.media / f"{p['id']}.png")
                 media.slowed_wav(clip, self.media / f"{p['id']}.wav")
 
     def big_spectrogram(self, pid: int) -> Path:
         """A large, sharp spectrogram for the one-at-a-time review screen, drawn on first request and cached."""
-        out = self.media / f"{pid}_big3.png"
+        out = self.media / f"{pid}_big4.png"
         if not out.exists():
             p = self.passes[pid]
-            x = detect.load(self.folder / p["file"], self.time_expansion)
-            clip = x[int(p["start"] * detect.SR): int(p["end"] * detect.SR)][: detect.SR * 2]
+            rec = detect.Recording(self.folder / p["file"], self.te_for(p["file"]))
+            clip = rec.segment(p["start"], min(p["end"], p["start"] + 2), p.get("channel", 0))
             media.spectrogram_png(clip, out, width=1200, height=540)
         return out
 
@@ -211,28 +462,47 @@ class Survey:
                 p["cluster"] = 0
             return
         X = self.emb / (np.linalg.norm(self.emb, axis=1, keepdims=True) + 1e-9)
-        ids = AgglomerativeClustering(n_clusters=None, distance_threshold=threshold, metric="cosine",
-                                      linkage="average").fit_predict(X)
+        ids, left, first = np.full(len(X), -1), np.arange(len(X)), 0
+        rng = np.random.default_rng(0)
+        while len(left):   # a normal survey takes one round; a huge one is grouped by a sample, the rest joins the nearest group
+            some = left if len(left) <= CLUSTER_MAX else np.sort(rng.choice(left, CLUSTER_MAX, replace=False))
+            got = AgglomerativeClustering(n_clusters=None, distance_threshold=threshold, metric="cosine",
+                                          linkage="average").fit_predict(X[some]) if len(some) > 1 else np.zeros(1, int)
+            ids[some] = got + first
+            rest = np.setdiff1d(left, some)
+            if len(rest):
+                centres = np.stack([X[some[got == c]].mean(axis=0) for c in range(got.max() + 1)])
+                centres /= np.linalg.norm(centres, axis=1, keepdims=True) + 1e-9
+                near = X[rest] @ centres.T
+                k = near.argmax(axis=1)
+                fits = 1 - near[np.arange(len(rest)), k] <= threshold
+                ids[rest[fits]] = k[fits] + first
+                rest = rest[~fits]
+            first, left = ids.max() + 1, rest
         # number clusters by size, biggest first, so the review starts where the most work is
         order = {c: i for i, (c, _) in enumerate(sorted(zip(*np.unique(ids, return_counts=True)), key=lambda t: -t[1]))}
         for p, c in zip(self.passes, ids):
             p["cluster"] = int(order[c])
 
     # ---------- review ----------
-    def label(self, pass_ids: list[int], label: str | None) -> None:
-        label = (label or "").strip() or None
-        for i in pass_ids:
+    def label(self, pass_ids: list[int], label: str | None, labels: list | None = None) -> None:
+        """Give passes one label (None clears it), or, for Undo, each pass its own from labels."""
+        for n, i in enumerate(pass_ids):
+            new = names.clean(labels[n] if labels is not None else label)
             p = self.passes[i]
             # remember what Listen suggested before the expert decided: that's how it checks itself on this survey
-            if label and not p["label"] and p.get("suggestion") and not label.lower().startswith("unknown"):
-                p["check"] = {"suggested": p["suggestion"], "confidence": p["confidence"],
-                              "right": p["suggestion"] == label or (p.get("genus") or "") == label,  # confirming the genus Listen offered counts too
-                              "genus_right": p["suggestion"].split()[0] == label.split()[0]}
-            elif not label:
-                p.pop("check", None)
-            p["label"] = label
+            if names.is_taxon(new) and not p["label"] and names.is_taxon(p.get("suggestion")):
+                p["check"] = {"suggested": p["suggestion"], "confidence": p["confidence"]}
+            if p.get("check"):
+                if names.is_taxon(new):   # a corrected label counts, not the first one
+                    c = p["check"]
+                    c["right"] = c["suggested"] == new or names.genus(c["suggested"]) == new   # confirming the genus Listen offered counts too
+                    c["genus_right"] = names.genus(c["suggested"]) == names.genus(new)
+                else:
+                    p.pop("check")
+            p["label"] = new
+        self.save(everything=False)   # first the expert's work, then the learning
         self.suggest()
-        self.save()
 
     def set_reference(self, library: Path | None, te: int = 1, progress=print) -> None:
         """Learn species from a reference library (or forget it with None), then refresh suggestions."""
@@ -243,7 +513,7 @@ class Survey:
             self.reference = refmod.build(library, te, progress=progress)
             self.reference_path, self.reference_te = str(library), te
         self.suggest()
-        self.save()
+        self.save(everything=False)
 
     def set_second_opinion(self, folder: Path | None, progress=print, model=None) -> None:
         """Ask BSG-BAT (or forget it with None) about every pass. Stored per pass as p["second"]; it never
@@ -252,7 +522,7 @@ class Survey:
             self.second = None
             for p in self.passes:
                 p.pop("second", None)
-            self.save()
+            self.save(everything=False)
             return
         from . import second_opinion
         model = model or second_opinion.Model(Path(folder))
@@ -260,17 +530,19 @@ class Survey:
         for p in self.passes:
             by_file.setdefault(p["file"], []).append(p)
         for n, (rel, ps) in enumerate(by_file.items(), 1):
+            sound = {}
             try:
-                y = second_opinion.load_audio(self.folder / rel, self.time_expansion)
+                for p in ps:
+                    ch = p.get("channel", 0)
+                    if ch not in sound:
+                        sound[ch] = second_opinion.load_audio(self.folder / rel, self.te_for(rel), ch)
+                    p["second"] = model.opinion(sound[ch][int(p["start"] * second_opinion.SR): int(p["end"] * second_opinion.SR)])
             except Exception as e:   # a recording that moved or broke since the scan: skip its passes
                 progress(f"second opinion: could not read {rel}: {e}")
                 continue
-            for p in ps:
-                seg = y[int(p["start"] * second_opinion.SR): int(p["end"] * second_opinion.SR)]
-                p["second"] = model.opinion(seg)
             progress(f"second opinion: {n}/{len(by_file)} files")
         self.second = {"path": model.path, "name": model.name, "species": model.species, "credit": second_opinion.CREDIT}
-        self.save()
+        self.save(everything=False)
 
     def second_summary(self) -> dict | None:
         """The second-opinion model and the species on this survey's regional list that it does not know."""
@@ -282,7 +554,7 @@ class Survey:
 
     def known_species(self) -> list[str]:
         ref = list(self.reference["species"]) if self.reference else []
-        return sorted(set(ref) | {p["label"] for p in self.passes if p["label"]})
+        return sorted(set(ref) | {p["label"] for p in self.passes if p["label"] and not names.is_noise(p["label"])})
 
     def suggest(self) -> None:
         """Train on the reference library plus the expert's confirmed labels; suggest a species for the rest.
@@ -315,7 +587,7 @@ class Survey:
             return
         proba = clf.predict_proba(own[[p["id"] for p in todo]])
         # genus of each class: the first word of a binomial; one-word labels (genus or "Unknown") stand alone
-        genus_of = np.array([c.split()[0] for c in clf.classes_])
+        genus_of = np.array([names.genus(str(c)) for c in clf.classes_])
         genera = np.unique(genus_of)
         bands = self.species_bands()
         region = self.context.get("survey", {}).get("region")
@@ -332,9 +604,9 @@ class Survey:
             g = int(gp.argmax())
             g_conf = calibrated(float(gp[g]), "genus")
             p["genus"], p["genus_confidence"] = ((str(genera[g]), round(g_conf, 3))
-                                                 if p["confidence"] < SURE and g_conf >= SURE else (None, None))
+                                                 if p["confidence"] < SURE and g_conf >= SURE and names.is_taxon(str(genera[g])) else (None, None))
             sp = p["suggestion"]
-            if expected is not None and len(sp.split()) == 2 and not sp.startswith("Unknown") and sp not in expected:
+            if expected is not None and len(sp.split()) == 2 and names.is_taxon(sp) and sp not in expected:
                 p["unexpected"] = region
 
     def species_bands(self) -> dict[str, tuple[float, float, int]]:
@@ -348,7 +620,7 @@ class Survey:
                     f_by.setdefault(str(sp), []).append(float(fc))
         for p in self.passes:
             fc = (p.get("measures") or {}).get("f_char_khz")
-            if p["label"] and fc is not None:
+            if names.is_taxon(p["label"]) and fc is not None:
                 f_by.setdefault(p["label"], []).append(float(fc))
         out = {}
         for sp, v in f_by.items():
@@ -363,7 +635,7 @@ class Survey:
         fc = m.get("f_char_khz")
         if fc is None or m.get("n_calls", 0) < FIT_MIN_CALLS or (p.get("sound") or {}).get("type") == "unclear":
             return None
-        if species not in bands or species.startswith("Unknown"):
+        if species not in bands or not names.is_taxon(species):
             return None   # nothing known about where it calls
         lo, hi, n = bands[species]
         fc = float(fc)
@@ -384,7 +656,7 @@ class Survey:
                     f_by.setdefault(str(sp), []).append(float(fc))
         for p in self.passes:
             m = p.get("measures") or {}
-            if p["label"] and m.get("shape") in ("CF", "CF-FM"):
+            if p["label"] and not names.is_noise(p["label"]) and m.get("shape") in ("CF", "CF-FM"):
                 f_by.setdefault(p["label"], []).append(float(m["f_char_khz"]))
         bands = []
         for sp, v in f_by.items():
@@ -423,7 +695,7 @@ class Survey:
     def open_air(self, p: dict) -> str | None:
         """'labelled' / 'by sound' if this pass is an open-air forager, else None."""
         name = p["label"] or ""
-        if name and (name.split()[0] in OPEN_AIR_GENERA or name in OPEN_AIR_SPECIES):
+        if names.is_taxon(name) and (name.split()[0] in OPEN_AIR_GENERA or name in OPEN_AIR_SPECIES):
             return "labelled"
         if not name and any(k in (p.get("sound") or {}).get("hint", "") for k in OPEN_AIR_SOUNDS):
             return "by sound"
@@ -432,7 +704,7 @@ class Survey:
     def wind_risk(self) -> dict:
         """Open-air forager activity by hour and by night: when bats that fly at turbine height are about."""
         by_hour, by_night, n_lab, n_snd = {}, {}, 0, 0
-        for p in self.passes:
+        for p in self.bat_passes():
             kind = self.open_air(p)
             if not kind:
                 continue
@@ -447,9 +719,14 @@ class Survey:
                 "top_nights": sorted(by_night.items(), key=lambda kv: -kv[1])[:5], "nights": len(by_night)}
 
     def site_of(self, rel: str) -> str | None:
-        """The detector a recording came from: its serial number, else its GPS position."""
+        """The detector a recording came from: its serial number, else its GPS position, else the sub-folder it is in."""
         m = self.files_meta.get(rel, {})
-        return m.get("serial") or (f"{m['lat']:.4f},{m['lon']:.4f}" if "lat" in m else None)
+        parts = Path(rel).parts
+        return m.get("serial") or (f"{m['lat']:.4f},{m['lon']:.4f}" if "lat" in m else None) or (parts[0] if len(parts) > 1 else None)
+
+    def bat_passes(self) -> list[dict]:
+        """Passes that count as bat activity: all but the ones a person marked as not a bat."""
+        return [p for p in self.passes if not names.is_noise(p["label"])]
 
     def set_context(self, site: str | None, ctx: dict) -> None:
         """Recording conditions for the whole survey (site None) or one detector; a detector's fields win."""
@@ -461,8 +738,9 @@ class Survey:
         else:
             self.context["sites"].pop(site, None)
         if site is None:
+            self.apply_clock()
             self.suggest()   # the region's species list changes which suggestions get flagged
-        self.save()
+        self.save(everything=False)
 
     def context_for(self, rel: str) -> dict:
         return self.context.get("survey", {}) | self.context.get("sites", {}).get(self.site_of(rel) or "", {})
@@ -471,17 +749,17 @@ class Survey:
         """Detector sites (from GUANO / AudioMoth metadata) and activity per night across the survey.
         A night runs noon to noon, so passes after midnight count with the evening they started."""
         sites = {}
-        for rel, m in self.files_meta.items():
-            key = self.site_of(rel)
+        for rel in sorted(set(self.files_meta) | set(self.files) | {p["file"] for p in self.passes}):
+            m, key = self.files_meta.get(rel, {}), self.site_of(rel)
             if not key:
                 continue
             s = sites.setdefault(key, {"id": key, "lat": m.get("lat"), "lon": m.get("lon"), "device": m.get("device"),
                                        "files": 0, "passes": 0, "groups": {},
                                        "context": self.context.get("sites", {}).get(key, {})})
             s["files"] += 1
-        file_site = {rel: self.site_of(rel) for rel in self.files_meta}
+        file_site = {rel: self.site_of(rel) for rel in {p["file"] for p in self.passes}}
         nights = {}
-        for p in self.passes:
+        for p in self.bat_passes():
             g = self.who(p)
             key = file_site.get(p["file"])
             if key in sites:
@@ -532,7 +810,7 @@ class Survey:
             del c["conf"]
             c["unusual_khz"] = round(float(np.median(c["unusual_khz"])), 1) if c["unusual_khz"] else None
         activity = {}
-        for p in self.passes:
+        for p in self.bat_passes():
             h = (p.get("time") or {}).get("hour")
             if h is not None:
                 who = self.who(p)
@@ -542,8 +820,8 @@ class Survey:
         sites, nights = self.sites_and_nights()
         return {"folder": str(self.folder), "time_expansion": self.time_expansion,
                 "passes": [{k: v for k, v in p.items() if k != "calls"} for p in self.passes],
-                "clusters": sorted(clusters.values(), key=lambda c: c["id"]), "skipped": self.skipped,
-                "activity": activity, "time_source": sorted(s for s in sources if s),
+                "clusters": sorted(clusters.values(), key=lambda c: c["id"]), "skipped": self.skipped, "notice": self.notice, "results": str(self.results),
+                "utc_files": sum(1 for m in self.files_meta.values() if m.get("utc")), "activity": activity, "time_source": sorted(s for s in sources if s),
                 "known_species": self.known_species(), "bands": self.known_frequencies(), "sites": sites, "nights": nights, "wind": self.wind_risk(),
                 "self_check": self.self_check(), "second_opinion": self.second_summary(),
                 "context": self.context.get("survey", {}), "context_options": CONTEXT_OPTIONS, "regions": sorted(REGIONS),

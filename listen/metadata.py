@@ -5,14 +5,14 @@ Reads two common formats, without loading any audio:
           Elekon and others), a 'guan' chunk of "Key: value" lines, e.g. "Loc Position: 5.43 100.29"
   AudioMoth the comment AudioMoth firmware writes, e.g. "Recorded at 21:30:00 24/10/2026 (UTC+7)
           by AudioMoth 24E144085F256B7C ..."
-Times are kept as the detector's local clock (time zone dropped), which is what "hour of the night" needs.
+Times are kept as the detector's own clock. When that clock ran on UTC, 'utc' is set, so the survey can ask for the local time.
 """
 import re
 import struct
 from datetime import datetime
 from pathlib import Path
 
-_AUDIOMOTH = re.compile(r"Recorded at (\d{2}:\d{2}:\d{2}) (\d{2}/\d{2}/\d{4})(?: \(UTC([+-]\d+(?::\d+)?)?\))? by AudioMoth ([0-9A-F]+)")
+_AUDIOMOTH = re.compile(r"Recorded at (\d{2}:\d{2}:\d{2}) (\d{2}/\d{2}/\d{4})(?: \(UTC([+-]\d+(?::\d+)?)?\))? (?:by AudioMoth|during deployment) ([0-9A-F]+)")
 
 
 def _chunks(path: Path, limit: int = 64):
@@ -53,7 +53,10 @@ def _guano(text: str) -> dict:
             pass
     if "Timestamp" in kv:
         try:  # ISO 8601, possibly with a UTC offset: keep the local wall clock
-            out["time"] = datetime.fromisoformat(kv["Timestamp"].replace("Z", "+00:00")).replace(tzinfo=None).isoformat()
+            t = datetime.fromisoformat(kv["Timestamp"].replace("Z", "+00:00"))
+            if t.utcoffset() is not None and not t.utcoffset():
+                out["utc"] = True
+            out["time"] = t.replace(tzinfo=None).isoformat()
         except ValueError:
             pass
     device = " ".join(x for x in (kv.get("Make"), kv.get("Model")) if x)
@@ -63,8 +66,10 @@ def _guano(text: str) -> dict:
         out["serial"] = kv["Serial"]
     if kv.get("TE"):
         try:
-            out["time_expansion"] = int(float(kv["TE"]))
-        except ValueError:
+            te = int(float(kv["TE"]))
+            if 1 <= te <= 64:
+                out["time_expansion"] = te
+        except (ValueError, OverflowError):
             pass
     return out
 
@@ -80,7 +85,8 @@ def read(path: Path) -> dict:
                 m = _AUDIOMOTH.search(body.decode("latin-1"))
                 if m:
                     t = datetime.strptime(f"{m.group(2)} {m.group(1)}", "%d/%m/%Y %H:%M:%S")
-                    out = {"format": "AudioMoth", "time": t.isoformat(), "device": "AudioMoth", "serial": m.group(4)} | out
-    except OSError:
+                    out = {"format": "AudioMoth", "time": t.isoformat(), "device": "AudioMoth", "serial": m.group(4)} | (
+                        {} if (m.group(3) or "0").strip("+-0:") else {"utc": True}) | out
+    except (OSError, ValueError, struct.error):   # damaged metadata must never stop a scan
         pass
     return out if len(out) > 1 else {}   # a bare "format" with nothing useful counts as no metadata

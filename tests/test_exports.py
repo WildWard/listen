@@ -153,7 +153,7 @@ def test_only_identified_recordings_are_exported():
     s.context = {"survey": {"habitat": "edge", "method": "hand release", "height_m": 2.0}, "sites": {}}
     res = guano.export_labelled(s)
     assert res["files"] == 2 and not res["skipped"]
-    out = d / ".wildward" / "guano"
+    out = d / "WildWard results" / "GUANO copies"
     assert sorted(p.relative_to(out).as_posix() for p in out.rglob("*.wav")) == ["one.wav", "site/two.wav"]
     one = guano.read_fields(out / "one.wav")
     assert one["Species Manual ID"] == "Myotis myotis, Nyctalus noctula"     # the dominant species first

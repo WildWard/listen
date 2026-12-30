@@ -12,7 +12,7 @@ from dataclasses import dataclass, asdict
 import numpy as np
 from scipy import signal
 
-from .detect import SR, BAND
+from .detect import SR, BAND, noise_floor, top_hz
 
 NPERSEG, HOP = 512, 64          # 1.33 ms window, 0.167 ms steps at 384 kHz
 SNR_DB = 15                     # ridge points must be this far above the bin's noise floor
@@ -57,12 +57,18 @@ def _shape(duration_ms: float, bw: float, f: np.ndarray, t_ms: np.ndarray) -> st
     return "FM"
 
 
-def measure_calls(clip: np.ndarray) -> list[Call]:
+def measure_calls(clip: np.ndarray, real_sr: float | None = None, context: np.ndarray | None = None) -> list[Call]:
+    """The calls in a clip (384 kHz audio). real_sr: the recording's true sample rate, so nothing is read above what
+    it can hold. context: the clip with some of the recording around it, for a better idea of the background."""
     f, t, S = signal.stft(clip, fs=SR, nperseg=NPERSEG, noverlap=NPERSEG - HOP, boundary=None, padded=False)
-    band = (f >= BAND[0]) & (f <= BAND[1])
+    band = (f >= BAND[0]) & (f <= top_hz(real_sr))
     f = f[band] / 1000
     db = 20 * np.log10(np.abs(S[band]) + 1e-9)
-    db -= np.median(db, axis=1, keepdims=True)          # each bin relative to its own noise floor
+    if context is not None and len(context) > len(clip):
+        _, _, C = signal.stft(context, fs=SR, nperseg=NPERSEG, noverlap=NPERSEG - 4 * HOP, boundary=None, padded=False)
+        db -= noise_floor(20 * np.log10(np.abs(C[band]) + 1e-9))
+    else:
+        db -= noise_floor(db)                           # each bin relative to its own noise floor
     ridge_db = db.max(axis=0)
     ridge_f = f[db.argmax(axis=0)]
     hot = ridge_db > SNR_DB

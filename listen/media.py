@@ -8,8 +8,9 @@ from scipy import signal
 
 from .detect import SR
 
-# ramp: night (the app's background) -> deep teal -> moss -> amber -> pale; brightness rises all the way
-_STOPS = np.array([[8, 15, 12], [14, 38, 34], [92, 80, 50], [242, 152, 68], [255, 241, 208]], np.float32)
+# ramp in the logo's colours: night (the app's background), forest, leaf, light green, and near white with a breath of cyan
+# for the loudest part of a call; brightness rises all the way, so it also reads without colour
+_STOPS = np.array([[4, 18, 12], [9, 58, 38], [47, 122, 74], [143, 207, 156], [226, 255, 250]], np.float32)
 
 
 def _colour(v: np.ndarray) -> np.ndarray:

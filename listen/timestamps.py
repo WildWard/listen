@@ -16,12 +16,13 @@ def recording_start(path: Path, meta: dict | None = None) -> tuple[str | None, s
     if meta and meta.get("time"):
         return meta["time"], f"{meta.get('format', 'file')} metadata"
     for rx, fmt in _PATTERNS:
-        m = rx.search(path.stem)
-        if m:
+        for m in rx.finditer(path.stem):
             try:
-                return datetime.strptime(m.group(1) + m.group(2), fmt).isoformat(), "filename"
+                t = datetime.strptime(m.group(1) + m.group(2), fmt)
             except ValueError:
-                pass
+                continue
+            if 1990 <= t.year <= datetime.now().year + 1:   # a serial number can look like a date
+                return t.isoformat(), "filename"
     try:
         return datetime.fromtimestamp(path.stat().st_mtime).isoformat(), "file date"
     except OSError:

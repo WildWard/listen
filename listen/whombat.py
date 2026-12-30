@@ -17,7 +17,7 @@ from pathlib import Path
 
 import soundfile as sf
 
-from . import __version__
+from . import __version__, names
 
 AOEF_VERSION = "1.1.0"
 _NS = uuid.UUID("6f1b0c5e-3d1a-5b7e-9c55-2a7d1f0b6e11")
@@ -32,7 +32,7 @@ def _id(*parts) -> str:
 def label_tag(label: str | None) -> tuple[str, str] | None:
     """The tag for an expert's label: a binomial is a species, a single word a genus. 'Unknown' gets no tag."""
     label = (label or "").strip()
-    if not label or label.lower().startswith("unknown"):
+    if not names.is_taxon(label):
         return None
     return ("species", label) if len(label.split()) >= 2 else ("genus", label)
 
@@ -41,7 +41,6 @@ def build(survey) -> tuple[dict, dict]:
     """(dataset, annotation project) as plain dictionaries in AOEF."""
     name = survey.folder.name
     now = datetime.now().isoformat(timespec="seconds")
-    te = survey.time_expansion or 1
     tags: dict[tuple[str, str], int] = {}
 
     def tag_id(kv: tuple[str, str]) -> int:
@@ -52,7 +51,7 @@ def build(survey) -> tuple[dict, dict]:
         rel = p["file"]
         posix = Path(rel).as_posix()
         if rel not in recordings:
-            info = sf.info(survey.folder / rel)
+            info, te = sf.info(survey.folder / rel), survey.te_for(rel)
             rec = {"uuid": _id(name, "recording", posix), "path": posix,
                    # as soundevent defines them: the real duration and sample rate, not the slowed file's
                    "duration": round(info.frames / info.samplerate / te, 6), "channels": info.channels,
@@ -123,7 +122,8 @@ def build(survey) -> tuple[dict, dict]:
 
 def export(survey) -> dict:
     dataset, project = build(survey)
-    d_path, p_path = survey.dir / "whombat_dataset.json", survey.dir / "whombat_annotations.json"
+    survey.results.mkdir(exist_ok=True)
+    d_path, p_path = survey.results / "whombat_dataset.json", survey.results / "whombat_annotations.json"
     d_path.write_text(json.dumps(dataset, ensure_ascii=False, indent=1), encoding="utf8")
     p_path.write_text(json.dumps(project, ensure_ascii=False, indent=1), encoding="utf8")
     data = project["data"]

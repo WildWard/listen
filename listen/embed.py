@@ -22,11 +22,18 @@ def _load():
     return _model
 
 
-def embed(windows: np.ndarray, batch: int = 16, progress=None) -> np.ndarray:
+def ready() -> None:
+    """Load the model now (downloads it on the very first run)."""
+    _load()
+
+
+def embed(windows, batch: int = 16, progress=None) -> np.ndarray:
+    if not len(windows):
+        return np.zeros((0, 1536), np.float32)
     tf, model = _load()
     out = []
     for i in range(0, len(windows), batch):
-        out.append(model(inputs=tf.constant(windows[i:i + batch]))["embedding"].numpy())
+        out.append(model(inputs=tf.constant(np.stack(windows[i:i + batch])))["embedding"].numpy())
         if progress:
             progress(min(i + batch, len(windows)), len(windows))
     return np.concatenate(out) if out else np.zeros((0, 1536), np.float32)

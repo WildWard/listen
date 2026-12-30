@@ -14,7 +14,7 @@ import struct
 from collections import Counter
 from pathlib import Path
 
-from . import __version__
+from . import __version__, names
 
 VERSION_KEY = "GUANO|Version"
 MULTILINE = {"Note"}                      # fields whose line breaks are written as the two characters \n
@@ -140,11 +140,11 @@ def fields_for(survey, rel: str, existing: dict[str, str], sure: float = 0.7) ->
     """The GUANO fields Listen adds to one recording, or None when no pass in it has been identified by a person.
     Fields the detector already wrote (time, position, device) are left as they are."""
     passes = [p for p in survey.passes if p["file"] == rel]
-    manual = [p["label"] for p in passes if p["label"] and not p["label"].lower().startswith("unknown")]
+    manual = [p["label"] for p in passes if names.is_taxon(p["label"])]
     if not manual:
         return None
     auto = [p["suggestion"] for p in passes
-            if not p["label"] and p.get("suggestion") and (p.get("confidence") or 0) >= sure]
+            if not p["label"] and names.is_taxon(p.get("suggestion")) and (p.get("confidence") or 0) >= sure]
     meta = survey.files_meta.get(rel, {})
     ctx = survey.context_for(rel)
     up = {"Species Manual ID": _by_count(manual)}
@@ -154,8 +154,8 @@ def fields_for(survey, rel: str, existing: dict[str, str], sure: float = 0.7) ->
         up["Timestamp"] = meta["time"]
     if "Loc Position" not in existing and "lat" in meta:
         up["Loc Position"] = f"{meta['lat']:.6f} {meta['lon']:.6f}"
-    if "TE" not in existing and survey.time_expansion != 1:
-        up["TE"] = str(int(survey.time_expansion))
+    if "TE" not in existing and survey.te_for(rel) != 1:
+        up["TE"] = str(survey.te_for(rel))
     if "Original Filename" not in existing:
         up["Original Filename"] = Path(rel).name
     if ctx.get("method"):   # GUANO's own example uses tags such as "hand-release"
@@ -173,13 +173,18 @@ def fields_for(survey, rel: str, existing: dict[str, str], sure: float = 0.7) ->
 
 
 def export_labelled(survey) -> dict:
-    """Copies of every recording with at least one identified pass, into <survey>/.wildward/guano/, with the
+    """Copies of every recording with at least one identified pass, into <survey>/WildWard results/GUANO copies/, with the
     identification written as GUANO. Recordings nobody has reviewed are left out: a model's guess alone
     should not travel inside a file as if it were an identification."""
-    out_dir = survey.dir / "guano"
+    out_dir = survey.results / "GUANO copies"
     written, skipped = [], []
     for rel in sorted({p["file"] for p in survey.passes}):
         src = survey.folder / rel
+        if not any(p["file"] == rel and names.is_taxon(p["label"]) for p in survey.passes):
+            continue
+        if src.suffix.lower() != ".wav":
+            skipped.append({"file": rel, "reason": "GUANO lives inside WAV files, so there is no copy of this one"})
+            continue
         try:
             up = fields_for(survey, rel, read_fields(src))
             if up is None:

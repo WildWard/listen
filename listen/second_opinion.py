@@ -90,10 +90,10 @@ def windows(y: np.ndarray) -> np.ndarray:
     return out
 
 
-def load_audio(path: Path, time_expansion: int = 1) -> np.ndarray:
+def load_audio(path: Path, time_expansion: int = 1, channel: int = 0) -> np.ndarray:
     """Mono float32 at 384 kHz, no filtering (BSG-BAT was trained on unfiltered audio)."""
     x, sr = sf.read(path, dtype="float32", always_2d=True)
-    x, sr = x[:, 0], sr * time_expansion
+    x, sr = x[:, min(channel, x.shape[1] - 1)], sr * time_expansion
     if sr != SR:
         g = np.gcd(sr, SR)
         x = signal.resample_poly(x, SR // g, sr // g).astype(np.float32)

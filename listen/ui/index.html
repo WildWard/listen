@@ -7,11 +7,12 @@
 <link rel="stylesheet" href="/fonts/fonts.css">
 <style>
 /* Offline tool: fonts are local files, nothing is loaded from the internet.
-   Colours: a bat call drawn as light. Forest-night greens, and one warm colour that always means "the call" or "do this next". */
+   Colours come from the logo: deep forest green, leaf green for what to do next, and a little cyan, like its eyes,
+   only for the call you are looking at. */
 :root {
-  --ink: #0c1512; --panel: #13201b; --raise: #1c2e27; --well: #080f0c; --rule: #263d34;
-  --moon: #eef2e9; --mist: #9aafa3; --amber: #f2a24e; --sage: #8fce9d; --flag: #f2866f;
-  --display: "Familjen Grotesk", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --ink: #061a12; --panel: #0b2a1d; --raise: #12402b; --well: #04120c; --rule: #1b4a33;
+  --moon: #fdf6ea; --mist: #a3bfae; --go: #2f7a4a; --sage: #8fcf9c; --eye: #4fe9f5; --flag: #f2a07f;
+  --display: "Outfit", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
   --body: "Figtree", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
   --mono: "Figtree", "Segoe UI", system-ui, sans-serif;   /* measurements: same face, tabular figures */
   --taxon: "Newsreader", Georgia, "Times New Roman", serif;
@@ -20,7 +21,7 @@
 html { color-scheme: dark; }
 body { margin: 0; background: var(--ink); color: var(--moon); font: 15px/1.5 var(--body); font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
 button, input, select { font: inherit; color: inherit; }
-:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--sage); outline-offset: 2px; }
 code { font: .95em var(--mono); color: var(--moon); }
 i.tx, .tx { font-family: var(--taxon); font-style: italic; font-size: 1.08em; }
 
@@ -30,7 +31,7 @@ header { position: sticky; top: 0; z-index: 5; background: var(--ink); border-bo
 .brand { display: flex; align-items: center; gap: 10px; font: 600 18px/1 var(--display); letter-spacing: -.01em; white-space: nowrap; }
 .brand img { width: 26px; height: auto; }
 .brand b { font-weight: 600; }
-.brand span { color: var(--amber); }
+.brand span { color: var(--sage); }
 .survey-name { min-width: 0; flex: 1 1 180px; padding-left: 26px; border-left: 1px solid var(--rule); }
 .survey-name:empty { visibility: hidden; }
 .survey-name strong { display: block; font: 600 15px/1.25 var(--body); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -48,17 +49,17 @@ header { position: sticky; top: 0; z-index: 5; background: var(--ink); border-bo
 nav.tabs { display: flex; gap: 26px; overflow-x: auto; }
 nav.tabs button { background: none; border: 0; border-bottom: 3px solid transparent; color: var(--mist); padding: 9px 0 9px; cursor: pointer; white-space: nowrap; font: 500 15px var(--body); }
 nav.tabs button:hover { color: var(--moon); }
-nav.tabs button[aria-pressed="true"] { color: var(--moon); border-bottom-color: var(--amber); }
+nav.tabs button[aria-pressed="true"] { color: var(--moon); border-bottom-color: var(--sage); }
 nav.tabs button .n { font-size: 13px; color: var(--mist); margin-left: 6px; }
 .tools { display: flex; gap: 22px; align-items: center; }
 .tools button { background: none; border: 0; padding: 9px 0; color: var(--mist); font-size: 14px; cursor: pointer; }
 .tools button:hover { color: var(--moon); text-decoration: underline; text-underline-offset: 4px; }
 
 /* ---- buttons ---- */
-.btn { background: var(--amber); color: #21130a; border: 0; border-radius: 10px; padding: 10px 18px; font-weight: 600; cursor: pointer; display: inline-flex; gap: 10px; align-items: center; justify-content: center; }
-.btn:hover { background: #ffb567; }
+.btn { background: var(--go); color: #fff; border: 0; border-radius: 10px; padding: 10px 18px; font-weight: 600; cursor: pointer; display: inline-flex; gap: 10px; align-items: center; justify-content: center; }
+.btn:hover { background: #38905a; }
 .btn.ghost { background: var(--raise); color: var(--moon); }
-.btn.ghost:hover { background: #264037; }
+.btn.ghost:hover { background: #1a5539; }
 .btn:disabled { opacity: .4; cursor: default; }
 kbd { font: 600 11px/1 var(--body); padding: 4px 6px; border-radius: 5px; background: rgba(255,255,255,.1); color: inherit; }
 .btn:not(.ghost) kbd { background: rgba(33,19,10,.16); }
@@ -75,7 +76,7 @@ main { padding: 22px 28px 60px; max-width: 1720px; margin: 0 auto; }
 .start h2 { margin: 0 0 12px; font: 600 2.3rem/1.08 var(--display); letter-spacing: -.025em; }
 .start label { display: block; color: var(--moon); font-weight: 500; margin: 20px 0 7px; }
 .start label.check { display: flex; gap: 9px; align-items: center; font-weight: 400; color: var(--mist); }
-.start input[type=checkbox] { accent-color: var(--amber); width: 16px; height: 16px; }
+.start input[type=checkbox] { accent-color: var(--sage); width: 16px; height: 16px; }
 .field, .start input[type=text], .start select, table.sum select { background: var(--well); border: 1px solid var(--rule); border-radius: 10px; padding: 11px 13px; }
 .field, .start input[type=text], .start select { width: 100%; }
 .field::placeholder, .start input::placeholder { color: #72877c; }
@@ -83,7 +84,7 @@ main { padding: 22px 28px 60px; max-width: 1720px; margin: 0 auto; }
 .pickrow input { flex: 1; min-width: 0; }
 .start #go { padding: 14px 26px; font-size: 16px; }
 .log { font-size: 13px; line-height: 1.75; color: var(--mist); background: var(--well); border-radius: 10px; padding: 14px 16px; margin-top: 16px; white-space: pre-wrap; min-height: 3em; }
-body.dropping main { outline: 2px dashed var(--amber); outline-offset: -12px; border-radius: 18px; }
+body.dropping main { outline: 2px dashed var(--sage); outline-offset: -12px; border-radius: 18px; }
 
 /* ---- quick review: the call takes the screen, the decision sits right under it ---- */
 .qmeta { display: flex; flex-wrap: wrap; gap: 4px 22px; align-items: baseline; color: var(--mist); font-size: 14px; margin-bottom: 12px; }
@@ -92,17 +93,17 @@ body.dropping main { outline: 2px dashed var(--amber); outline-offset: -12px; bo
 .scope { display: grid; grid-template-columns: 44px minmax(0, 1fr) 190px; background: var(--well); border-radius: 14px; padding: 16px 0 28px; }
 .axis, .rail { position: relative; font-size: 12px; color: var(--mist); }
 .axis span { position: absolute; right: 9px; transform: translateY(-50%); }
-.screen { position: relative; height: clamp(250px, calc(100vh - 452px), 640px); background: #080f0c; }
+.screen { position: relative; height: clamp(250px, calc(100vh - 452px), 640px); background: #04120c; }
 .screen img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: pointer; }
 .screen .grid-line { position: absolute; left: 0; right: 0; border-top: 1px solid rgba(154,175,163,.13); pointer-events: none; }
-.screen .fc { position: absolute; left: 0; right: 0; border-top: 1px dashed var(--amber); pointer-events: none; }
-.screen .fc span { position: absolute; left: 8px; top: -25px; font: 600 13px/1 var(--body); color: #21130a; background: var(--amber); padding: 4px 7px; border-radius: 5px; }
+.screen .fc { position: absolute; left: 0; right: 0; border-top: 1px dashed var(--eye); pointer-events: none; }
+.screen .fc span { position: absolute; left: 8px; top: -25px; font: 600 13px/1 var(--body); color: #04120c; background: var(--eye); padding: 4px 7px; border-radius: 5px; }
 .screen .time { position: absolute; bottom: -23px; font-size: 12px; color: var(--mist); transform: translateX(-50%); }
 .screen .time:first-of-type { transform: none; }
 .rail .tick { position: absolute; left: 0; width: 8px; border-top: 1px solid var(--mist); }
-.rail .tick.near { border-color: var(--amber); width: 12px; }
+.rail .tick.near { border-color: var(--sage); width: 12px; }
 .rail .band { position: absolute; left: 16px; right: 8px; display: flex; gap: 6px; align-items: baseline; transform: translateY(-50%); white-space: nowrap; overflow: hidden; line-height: 15px; }
-.rail .band.near { color: var(--amber); }
+.rail .band.near { color: var(--sage); }
 .rail .band em { font: italic 15px var(--taxon); overflow: hidden; text-overflow: ellipsis; }
 .rail .band small { font-size: 11px; opacity: .8; }
 .rail .cap { position: absolute; bottom: -22px; left: 16px; font-size: 12px; }
@@ -115,11 +116,12 @@ body.dropping main { outline: 2px dashed var(--amber); outline-offset: -12px; bo
 .verdict .sub, .sub.second { color: var(--mist); font-size: 14px; margin: 5px 0 0; }
 .level { display: flex; align-items: center; gap: 10px; margin-top: 9px; font-size: 14px; color: var(--mist); }
 .level .bar { width: 180px; }
-.level .bar i { background: var(--amber); }
+.level .bar i { background: var(--sage); }
+.undo { background: none; border: 0; color: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; margin-left: 14px; }
 .confirm { font-size: 17px; padding: 18px 28px; }
 .row2 { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 14px; }
 .alt { background: var(--raise); border: 0; border-radius: 10px; padding: 9px 14px; cursor: pointer; display: inline-flex; gap: 10px; align-items: center; }
-.alt:hover { background: #264037; }
+.alt:hover { background: #1a5539; }
 .alt em { font: italic 17px/1.1 var(--taxon); }
 .alt small { font-size: 13px; color: var(--mist); }
 .row2 .field { flex: 1 1 210px; width: auto; }
@@ -128,7 +130,7 @@ body.dropping main { outline: 2px dashed var(--amber); outline-offset: -12px; bo
 .under b { color: var(--moon); font-weight: 600; }
 .under .note { margin: 0; }
 .under label { display: flex; gap: 7px; align-items: center; margin-left: auto; }
-.under input { accent-color: var(--amber); }
+.under input { accent-color: var(--sage); }
 .note { font-size: 14px; color: var(--mist); margin: 0; }
 .unusual { background: rgba(242,134,111,.12); padding: 9px 14px; border-radius: 10px; font-size: 13.5px; line-height: 1.4; margin: 12px 0 0; }
 .flags { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 0 12px; }
@@ -138,25 +140,25 @@ body.dropping main { outline: 2px dashed var(--amber); outline-offset: -12px; bo
 /* ---- group review ---- */
 .selfcheck { color: var(--moon); }
 .cluster { background: var(--panel); border-radius: 14px; padding: 22px; margin-bottom: 14px; }
-.cluster.done { box-shadow: inset 0 0 0 1px rgba(143,206,157,.35); }
+.cluster.done { box-shadow: inset 0 0 0 1px rgba(143,207,156,.35); }
 .chead { display: flex; gap: 14px; align-items: baseline; flex-wrap: wrap; margin-bottom: 4px; }
 .chead h2 { margin: 0; font: 600 1.35rem/1.2 var(--display); letter-spacing: -.01em; }
 .meta { color: var(--mist); font-size: 14px; }
 .sound { color: var(--mist); font-size: 14px; margin: 0 0 14px; }
 .odd { color: var(--flag); font-weight: 600; }
 .tag { border-radius: 7px; padding: 3px 10px; font-size: 14px; }
-.tag.ok { background: rgba(143,206,157,.16); color: var(--sage); }
-.tag.sug { background: rgba(242,162,78,.15); color: var(--amber); }
+.tag.ok { background: rgba(143,207,156,.16); color: var(--sage); }
+.tag.sug { background: rgba(143,207,156,.12); color: var(--sage); }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
 .pass { position: relative; background: var(--well); border-radius: 10px; overflow: hidden; }
 .pass.off { opacity: .35; }
 .pass img { display: block; width: 100%; height: 100px; object-fit: cover; cursor: pointer; }
 .pinfo { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 8px 10px; font-size: 12.5px; line-height: 1.4; color: var(--mist); }
 .pinfo .lab { color: var(--sage); font: italic 15px var(--taxon); }
-.pinfo .sg { color: var(--amber); font: italic 15px var(--taxon); }
+.pinfo .sg { color: var(--sage); font: italic 15px var(--taxon); }
 .play { background: var(--raise); border: 0; border-radius: 50%; width: 32px; height: 32px; cursor: pointer; flex: none; font-size: 12px; padding-left: 3px; }
-.play:hover { background: var(--amber); color: var(--ink); }
-.pick { position: absolute; top: 8px; left: 8px; width: 18px; height: 18px; accent-color: var(--amber); }
+.play:hover { background: var(--sage); color: var(--ink); }
+.pick { position: absolute; top: 8px; left: 8px; width: 18px; height: 18px; accent-color: var(--sage); }
 .labelrow { display: flex; gap: 8px; margin-top: 16px; flex-wrap: wrap; align-items: center; }
 .labelrow input[type=text] { flex: 1 1 260px; background: var(--well); border: 1px solid var(--rule); border-radius: 10px; padding: 10px 13px; }
 .more { background: none; border: 0; color: var(--mist); text-decoration: underline; cursor: pointer; padding: 0; }
@@ -210,7 +212,7 @@ table.sum th { font: 500 13px var(--body); color: var(--mist); }
 const $ = s => document.querySelector(s);
 let survey = null, view = "quick", poller = null;
 const expanded = new Set(), unpicked = new Set();
-const COLORS = ["#8fce9d", "#f2a24e", "#7fb6d8", "#e08fb0", "#d3cc72", "#a99be0", "#f2866f", "#4fb3a5"];
+const COLORS = ["#8fcf9c", "#e9b872", "#7fb6d8", "#e08fb0", "#d3cc72", "#a99be0", "#f2866f", "#4fb3a5"];
 // spectrogram images span 10-190 kHz, high frequencies on top, first 2 s of the pass (listen/media.py)
 const KHZ_MIN = 10, KHZ_MAX = 190, CLIP_S = 2;   // the image is stretched to the pass's own length, up to CLIP_S
 const khzTop = f => 100 * (KHZ_MAX - f) / (KHZ_MAX - KHZ_MIN);
@@ -238,6 +240,14 @@ window.onDropFolder = folder => {
 ["dragleave", "drop"].forEach(ev => document.addEventListener(ev, e => { if (ev === "drop" || !e.relatedTarget) document.body.classList.remove("dropping"); }));
 document.addEventListener("drop", e => { e.preventDefault(); if (!inWindow()) toast(t("Drag and drop works in the desktop app. Here, type or paste the folder path.")); });
 
+async function post(url, body) {
+  let r;
+  try { r = await (await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) })).json(); }
+  catch (e) { r = { error: t("Listen does not answer. Close the window and start it again.") }; }
+  if (r.error) toast(tr(r.error), 9000);
+  return r;
+}
+
 async function boot() {
   const st = await (await fetch("/api/status")).json();
   if (st.state === "ready") return loadSurvey();
@@ -251,7 +261,7 @@ function showStart(st = {}) {
   chrome(false);
   $("#main").innerHTML = `<section class="start">
     <h2>${t("Open a survey")}</h2>
-    <p class="hint">${t("Point WildWard Listen at a folder of bat-detector recordings (WAV). It finds every bat pass, groups similar calls and measures them, all on this computer. Results are saved inside the folder, so you can close the app any time.")}</p>
+    <p class="hint">${t("Point WildWard Listen at a folder of bat-detector recordings (WAV or FLAC). It finds every bat pass, groups similar calls and measures them, all on this computer. Results are saved inside the folder, so you can close the app any time.")}</p>
     ${LANG !== "en" ? `<p class="hint">${t("Translations are a first draft. Corrections welcome: wildward.org@gmail.com")}</p>` : ""}
     <label for="f">${t("Folder with recordings")}</label>
     <div class="pickrow"><input id="f" type="text" placeholder="${esc(t("e.g. D:\\Surveys\\Taman Negara night 1"))}" value="${esc(st.folder || "")}">${browseBtn("f")}</div>
@@ -262,15 +272,14 @@ function showStart(st = {}) {
       <option value="10">${t("Time-expanded 10x")}</option>
       <option value="16">${t("Time-expanded 16x")}</option>
     </select>
-    <label class="check"><input type="checkbox" id="rescan"> ${t("Scan again even if results already exist")}</label>
+    <label class="check"><input type="checkbox" id="rescan"> ${t("Read every recording again (your labels are kept)")}</label>
+    <p class="hint" style="margin-top:6px">${t("New recordings in the folder are found by themselves. You only need this after changing how the files were recorded.")}</p>
     <p style="margin:22px 0 0"><button class="btn" id="go">${t("Scan recordings")}</button></p>
     ${st.state === "error" ? `<div class="log">${esc((st.log || []).map(tr).join("\n"))}</div>` : ""}
   </section>`;
   $("#go").onclick = async () => {
-    const r = await fetch("/api/open", { method: "POST", body: JSON.stringify({ folder: $("#f").value.trim(), te: +$("#te").value, rescan: $("#rescan").checked }) });
-    const j = await r.json();
-    if (j.error) return toast(tr(j.error));
-    boot();
+    const r = await post("/api/open", { folder: $("#f").value.trim(), te: +$("#te").value, rescan: $("#rescan").checked });
+    if (!r.error) boot();
   };
 }
 
@@ -292,17 +301,15 @@ function showReference() {
     ${secondOpinionForm()}
   </section>`;
   const go = async folder => {
-    const res = await (await fetch("/api/reference", { method: "POST", body: JSON.stringify({ folder, te: +$("#rte").value }) })).json();
-    if (res.error) return toast(tr(res.error));
-    showScanning();
+    const res = await post("/api/reference", { folder, te: +$("#rte").value });
+    if (!res.error) showScanning();
   };
   $("#learn").onclick = () => { const f = $("#rf").value.trim(); if (!f) return toast(t("Type the reference folder first.")); go(f); };
   if ($("#forget")) $("#forget").onclick = () => go("");
   $("#back").onclick = render;
   const ask = async folder => {
-    const res = await (await fetch("/api/second_opinion", { method: "POST", body: JSON.stringify({ folder }) })).json();
-    if (res.error) return toast(tr(res.error));
-    showScanning();
+    const res = await post("/api/second_opinion", { folder });
+    if (!res.error) showScanning();
   };
   $("#soAsk").onclick = () => { const f = $("#so").value.trim(); if (!f) return toast(t("Type the BSG-BAT folder first.")); ask(f); };
   if ($("#soForget")) $("#soForget").onclick = () => ask("");
@@ -338,11 +345,22 @@ function showScanning() {
   chrome(false);
   $("#main").innerHTML = `<section class="start"><h2>${t("Working…")}</h2>
     <p class="hint">${t("Finding bat calls, measuring them and comparing sounds. The first run on a big folder can take a while on a laptop. Results are cached, so next time is fast. You can leave this page open.")}</p>
-    <div class="log" id="log"></div></section>`;
+    <div class="meter" id="scanbar" hidden style="margin:22px 0 0"><small id="scantext"></small><span class="bar"><i id="scandone" style="width:0"></i></span></div>
+    <div class="log" id="log"></div>
+    <p style="margin:18px 0 0"><button class="btn ghost" id="stop" hidden>${t("Stop here")}</button></p>
+    <p class="hint" id="stophint" hidden style="margin-top:8px">${t("What has been read is kept. Open the folder again and it goes on from there.")}</p></section>`;
+  $("#stop").onclick = () => { $("#stop").disabled = true; $("#stop").textContent = t("Stopping after this recording…"); post("/api/stop"); };
   clearInterval(poller);
   poller = setInterval(async () => {
     const st = await (await fetch("/api/status")).json();
     if ($("#log")) $("#log").textContent = st.log.map(tr).join("\n");
+    const p = st.progress;
+    if (p && $("#scanbar")) {
+      ["#scanbar", "#stop", "#stophint"].forEach(k => { $(k).hidden = false; });
+      $("#scandone").style.width = 100 * p.done / Math.max(1, p.total) + "%";
+      const min = Math.ceil(p.seconds_left / 60);
+      $("#scantext").textContent = t("{0} of {1} recordings", p.done.toLocaleString(), p.total.toLocaleString()) + (p.done < p.total && p.done > 2 ? " · " + (min > 90 ? t("about {0} hours left", (min / 60).toFixed(1)) : t("about {0} min left", min)) : "");
+    }
     if (st.state !== "scanning") { clearInterval(poller); boot(); }
   }, 1200);
 }
@@ -352,10 +370,34 @@ async function loadSurvey() {
   Q.order = null; Q.back = false; expanded.clear(); unpicked.clear();   // pass numbers belong to one survey only
   chrome(true);
   if (!survey.passes.length && view === "quick") view = "todo";
+  undo.length = 0;
   render();
+  if (survey.notice) toast(tr(survey.notice), 12000);
 }
 
-function toast(msg) { const t = $("#toast"); t.textContent = msg; t.style.display = "block"; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = "none", 4500); }
+function toast(msg, ms = 4500, button) {
+  const box = $("#toast");
+  box.textContent = msg;
+  if (button) { const b = document.createElement("button"); b.className = "undo"; b.textContent = button.text; b.onclick = () => { box.style.display = "none"; button.go(); }; box.append(b); }
+  box.style.display = "block"; clearTimeout(box._h); box._h = setTimeout(() => box.style.display = "none", ms);
+}
+
+// ================= undo: the labels as they were before each step =================
+const undo = [];
+const NOT_A_BAT = "Not a bat", UNKNOWN = "Unknown (not in library)";
+const isName = l => l && l !== NOT_A_BAT && !l.startsWith("Unknown");
+const labelText = l => isName(l) ? `<i class="tx">${esc(l)}</i>` : esc(tr(l));
+function remember(ids) { undo.push({ ids, labels: ids.map(i => survey.passes[i].label || null) }); if (undo.length > 50) undo.shift(); }
+async function undoLast() {
+  await Q.chain;   // labels still on their way first
+  const u = undo.pop();
+  if (!u) return toast(t("Nothing to undo."));
+  const res = await post("/api/label", { passes: u.ids, labels: u.labels });
+  if (res.error) return;
+  survey = res;
+  if (view === "quick" && u.ids.length === 1 && Q.order) { const at = Q.order.indexOf(u.ids[0]); if (at >= 0) { Q.pos = at; Q.back = true; Q.lastPlayed = null; Q.session = Math.max(0, Q.session - 1); } }
+  render(); toast(t("Undone: {0} passes are back as they were.", u.ids.length));
+}
 
 function renderHeader() {
   const P = survey.passes, reviewed = P.filter(p => p.label).length;
@@ -415,6 +457,7 @@ function quickPass() {
 // what one press of Enter means for this pass: the species, or the genus when only the genus is sure
 function primary(p) {
   if (!p.suggestion) return null;
+  if (!isName(p.suggestion)) return { label: p.suggestion, conf: p.confidence, genus: false };
   const n = (survey.known_species || []).length;
   if (p.genus && p.confidence < 0.7) return { label: p.genus, conf: p.genus_confidence, genus: true };
   return { label: p.suggestion, conf: n >= 5 ? p.confidence : null, genus: false };
@@ -435,7 +478,7 @@ function renderQuick() {
   const known = (survey.known_species || []).length;
   const bands = nearBands(fc);
   const tm = (p.time || {}).iso ? p.time.iso.slice(11, 16) : null;
-  const dur = Math.max(0.05, Math.min(CLIP_S, p.end - p.start));
+  const dur = Math.max(0.05, Math.min(CLIP_S, p.end - p.start)), long = p.end - p.start > CLIP_S + 0.3;
   $("#main").innerHTML = `<div class="qr">
     <section aria-label="${t("Quick review")}">
       <div class="qmeta"><div class="facts" aria-label="${t("Call measures")}">${m.f_char_khz ? `
@@ -444,7 +487,7 @@ function renderQuick() {
           <span title="${t("Duration")}"><b>${r1(m.duration_ms)}</b>ms</span>
           <span title="${t("Shape")}"><b>${esc(m.shape || "–")}</b></span>` : `<span>${t("Too faint to measure.")}</span>`}
           ${(p.sound || {}).hint ? `<span class="note">${esc(tr(p.sound.hint))}</span>` : ""}</div>
-        <span>${t("Group {0}", p.cluster + 1)}</span><span>${esc(p.file)} · ${p.start.toFixed(1)} s</span>${tm ? `<span>${tm}</span>` : ""}</div>
+        <span>${t("Group {0}", p.cluster + 1)}</span><span>${esc(p.file)} · ${p.start.toFixed(1)} s</span>${tm ? `<span>${tm}</span>` : ""}${long ? `<span>${t("first {0} of {1} s shown", CLIP_S, (p.end - p.start).toFixed(1))}</span>` : ""}${p.channel ? `<span>${t("microphone {0}", p.channel + 1)}</span>` : ""}</div>
       <div class="scope">
         <div class="axis" aria-hidden="true">${[20, 40, 60, 80, 100, 120, 140, 160, 180].map(f => `<span style="top:${khzTop(f)}%">${f}</span>`).join("")}</div>
         <div class="screen">
@@ -461,20 +504,21 @@ function renderQuick() {
       ${p.unexpected && !p.label && pr && !pr.genus ? `<p class="unusual" role="note"><b>${t("Not expected here")}</b> · ${t("{0} is not on the species list for {1}. Check carefully before confirming.", `<i class="tx">${esc(p.suggestion)}</i>`, t(p.unexpected))}</p>` : ""}
       </div>
       <div class="decide">
-        ${p.label ? `<div class="done-tag">✓ ${t("Labelled as")} <i class="tx">${esc(p.label)}</i></div>` : ""}
+        ${p.label ? `<div class="done-tag">✓ ${t("Labelled as")} ${labelText(p.label)}</div>` : ""}
         <button class="playbig" data-qplay="1" aria-label="${t("Play, slowed down 10x")}" title="${t("Play, slowed down 10x")} (Space)" aria-keyshortcuts="Space">▶</button>
         <div class="verdict">
             <p class="eyebrow">${pr ? (pr.genus ? t("Listen suggests the genus") : t("Listen suggests")) : p.label ? t("Already labelled") : t("No suggestion yet")}</p>
-            ${pr ? `<p class="name ${pr.label.startsWith("Unknown") ? "plain" : ""}">${esc(pr.label)}${pr.genus ? " sp." : ""}</p>` : `<p class="name plain">${p.label ? t("Press S to keep it, or pick a new label.") : known < 2 ? t("Label two species and Listen starts suggesting.") : t("Type the species.")}</p>`}
+            ${pr ? `<p class="name ${isName(pr.label) ? "" : "plain"}">${esc(tr(pr.label))}${pr.genus ? " sp." : ""}</p>` : `<p class="name plain">${p.label ? t("Press S to keep it, or pick a new label.") : known < 2 ? t("Label two species and Listen starts suggesting.") : t("Type the species.")}</p>`}
             ${pr && pr.conf != null ? `<div class="level"><span class="bar"><i style="width:${pct99(pr.conf)}%"></i></span>${pct99(pr.conf)}%${pr.conf < 0.7 ? " · " + t("(unsure)") : ""}</div>` : pr ? `<p class="sub">${t("closest of the {0} species it knows: {1}", known, esc(pr.label))}</p>` : ""}
             ${pr && pr.genus ? `<p class="sub">${t("Best species guess: {0} ({1}%)", `<i class="tx">${esc(p.suggestion)}</i>`, Math.round(p.confidence * 100))}</p>` : ""}
             ${secondLine(p, p.label || (pr && pr.label))}
         </div>
         ${pr ? `<button class="btn confirm" data-qlabel="${esc(pr.label)}" aria-keyshortcuts="Enter">${t("Confirm")} <kbd>Enter</kbd></button>` : "<span></span>"}
         <div class="row2">
-          ${alts.map((a, i) => `<button class="alt" data-qlabel="${esc(a[0])}" aria-keyshortcuts="${i + 1}"><kbd>${i + 1}</kbd><em>${esc(a[0])}</em>${known >= 5 ? `<small>${pct99(a[1])}%</small>` : ""}</button>`).join("")}
+          ${alts.map((a, i) => `<button class="alt" data-qlabel="${esc(a[0])}" aria-keyshortcuts="${i + 1}"><kbd>${i + 1}</kbd><em>${esc(tr(a[0]))}</em>${known >= 5 ? `<small>${pct99(a[1])}%</small>` : ""}</button>`).join("")}
           <input class="field" id="qtype" type="text" list="species" placeholder="${t("Another species or genus…")}" aria-label="${t("Type a species or genus, then press Enter")}" aria-keyshortcuts="/">
           <button class="btn ghost" data-qlabel="Unknown (not in library)" aria-keyshortcuts="N" title="${t("For bats that aren't in your library. WildWard learns to send similar passes here instead of guessing a wrong species.")}">${t("Not in my library")} <kbd>N</kbd></button>
+          <button class="btn ghost" data-qlabel="${NOT_A_BAT}" aria-keyshortcuts="X" title="${t("Insects, rain or electronic noise. It is left out of all counts and exports, and Listen learns to recognise it.")}">${t("Not a bat")} <kbd>X</kbd></button>
           <button class="btn ghost" data-qskip="1" aria-keyshortcuts="S">${t("Skip")} <kbd>S</kbd></button>
           <button class="btn ghost" data-qback="1" aria-keyshortcuts="ArrowLeft" ${Q.pos ? "" : "disabled"}>${t("Back")} <kbd>←</kbd></button>
         </div>
@@ -482,7 +526,7 @@ function renderQuick() {
       <div class="under"><span><b>${left}</b> ${t("left to review")}</span>
         <span><b>${Q.session}</b> ${t("passes labelled")}${Q.session >= 3 && Q.started ? ` · ${t("About {0} per minute", (Q.session / Math.max(1, (Date.now() - Q.started) / 60000)).toFixed(1))}` : ""}</span>
         ${Q.pending.size ? `<span>${t("Learning from your labels…")}</span>` : quickCheck()}
-        <span><kbd>Space</kbd> ${t("Play again")} · <kbd>/</kbd> ${t("Type a species")}</span>
+        <span><kbd>Space</kbd> ${t("Play again")} · <kbd>/</kbd> ${t("Type a species")} · <kbd>Ctrl Z</kbd> ${t("Undo")}</span>
         <label><input type="checkbox" id="autoplay" ${Q.autoplay ? "checked" : ""}> ${t("Play each pass automatically")}</label></div>
     </section></div>`;
   spreadBands();
@@ -524,6 +568,7 @@ function playPass(id) { const a = $("#player"); a.src = `/media/${id}.wav`; a.pl
 function quickLabel(label) {
   const p = quickPass();
   if (!p || !label) return;
+  remember([p.id]);
   if (!p.label) Q.session++;
   Q.started = Q.started || Date.now();
   p.label = label;   // shown at once; the server confirms and retrains in the background
@@ -532,7 +577,7 @@ function quickLabel(label) {
   const id = p.id;
   Q.chain = Q.chain.then(async () => {
     try {
-      const res = await (await fetch("/api/label", { method: "POST", body: JSON.stringify({ passes: [id], label }) })).json();
+      const res = await post("/api/label", { passes: [id], label });
       if (res.error) throw new Error(res.error);
       if (Q.pending.get(id) === label) Q.pending.delete(id);
       survey = res;
@@ -551,6 +596,7 @@ function quickBack() {
 }
 
 document.addEventListener("keydown", e => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && survey && !e.target.matches("input[type=text], textarea")) { e.preventDefault(); undoLast(); return; }
   if (view !== "quick" || !survey || !$(".qr") || e.ctrlKey || e.metaKey || e.altKey) return;
   const typing = e.target.matches("input[type=text], select, textarea");
   if (typing) {
@@ -563,7 +609,8 @@ document.addEventListener("keydown", e => {
   const k = e.key;
   if (k === "Enter" && p) { e.preventDefault(); if (Q.back && p.label && !pr) { Q.back = false; Q.pos++; render(); } else if (pr) quickLabel(pr.label); else $("#qtype").focus(); }
   else if (/^[1-3]$/.test(k) && alts[+k - 1]) quickLabel(alts[+k - 1][0]);
-  else if ((k === "n" || k === "N") && p) quickLabel("Unknown (not in library)");
+  else if ((k === "n" || k === "N") && p) quickLabel(UNKNOWN);
+  else if ((k === "x" || k === "X") && p) quickLabel(NOT_A_BAT);
   else if ((k === "s" || k === "S" || k === "ArrowRight") && p) { Q.back = false; Q.pos++; Q.lastPlayed = null; render(); }
   else if (k === "ArrowLeft" || k === "Backspace") { e.preventDefault(); quickBack(); }
   else if (k === " " && p) { e.preventDefault(); playPass(p.id); }
@@ -579,10 +626,11 @@ function groupHtml(c) {
   const ms = ps.map(p => p.measures).filter(m => m && m.f_char_khz);
   const fc = median(ms.map(m => m.f_char_khz)), dur = median(ms.map(m => m.duration_ms));
   const shown = expanded.has(c.id) ? ps : ps.slice(0, 8);
+  const aim = groupAim(c), n = survey.known_species.length;
   return `<section class="cluster ${done ? "done" : ""}" aria-label="${t("Group {0}", c.id + 1)}">
     <div class="chead"><h2>${t("Group {0}", c.id + 1)}</h2>
       <span class="meta">${t("{0} passes", ps.length)}${ms.length ? ` · ${t("calls around {0} kHz, {1} ms", fc.toFixed(1), dur.toFixed(1))}` : ""}</span>
-      ${lab ? `<span class="tag ok"><i class="tx">${esc(lab)}</i></span>` : ""}
+      ${lab ? `<span class="tag ok">${labelText(lab)}</span>` : ""}
       ${sug && !done ? sugTag(sug, conf, ps) : ""}
     </div>
     ${snd ? `<p class="sound">${t("Sound type:")} ${esc(tr(snd))}</p>` : ""}
@@ -591,10 +639,18 @@ function groupHtml(c) {
     ${ps.length > 8 ? `<p><button class="more" data-more="${c.id}">${expanded.has(c.id) ? t("Show fewer") : t("Show all {0} passes", ps.length)}</button></p>` : ""}
     <div class="labelrow">
       <input type="text" list="species" placeholder="${t("Species or genus, e.g. Hipposideros larvatus")}" aria-label="${t("Label for group {0}", c.id + 1)}" data-input="${c.id}" value="${esc(lab || "")}">
-      <button class="btn" data-label="${c.id}">${t("Label ticked passes")}</button>
+      <button class="btn" data-label="${c.id}">${aim.length === 1 ? t("Label 1 pass") : t("Label {0} passes", aim.length)}</button>
+      ${sug && !done && isName(sug) && n >= 2 ? `<button class="btn ghost" data-agree="${c.id}" data-name="${esc(sug)}">${t("Agree: {0}", `<i class="tx">${esc(sug)}</i>`)}</button>` : ""}
       <button class="btn ghost" data-unknown="${c.id}" title="${t("For bats that aren't in your library. WildWard learns to send similar passes here instead of guessing a wrong species.")}">${t("Not in my library")}</button>
+      <button class="btn ghost" data-noise="${c.id}" title="${t("Insects, rain or electronic noise. It is left out of all counts and exports, and Listen learns to recognise it.")}">${t("Not a bat")}</button>
       ${done ? `<button class="btn ghost" data-clear="${c.id}">${t("Clear labels")}</button>` : ""}
     </div></section>`;
+}
+
+// which passes a group button changes: the ticked ones without a label, or all ticked ones once every pass has one
+function groupAim(c) {
+  const ids = c.passes.filter(i => !unpicked.has(i)), open = ids.filter(i => !survey.passes[i].label);
+  return open.length ? open : ids;
 }
 
 function selfCheckHtml() {
@@ -626,7 +682,7 @@ function sugTag(sug, conf, ps) {
 
 function passHtml(p) {
   const off = unpicked.has(p.id);
-  const who = p.label ? `<span class="lab">${esc(p.label)}</span>` : p.genus ? `<span class="sg">${esc(p.genus)} sp.?</span>` : p.suggestion ? `<span class="sg">${esc(p.suggestion)}?</span>` : "";
+  const who = p.label ? `<span class="lab">${esc(tr(p.label))}</span>` : p.genus ? `<span class="sg">${esc(p.genus)} sp.?</span>` : p.suggestion ? `<span class="sg">${esc(tr(p.suggestion))}?</span>` : "";
   const m = p.measures || {};
   return `<div class="pass ${off ? "off" : ""}">
     <input class="pick" type="checkbox" ${off ? "" : "checked"} data-pick="${p.id}" aria-label="${t("Include pass {0}", p.id)}">
@@ -678,7 +734,7 @@ function windHtml() {
   let x = 30, bars = "";
   for (const h of hours) {
     const v = w.by_hour[h], hh = (H - 40) * v / max;
-    bars += `<rect x="${x}" y="${(H - 24 - hh).toFixed(1)}" width="${bw}" height="${hh.toFixed(1)}" style="fill:var(--amber)" rx="2"><title>${String(h).padStart(2, "0")}:00 · ${v}</title></rect>
+    bars += `<rect x="${x}" y="${(H - 24 - hh).toFixed(1)}" width="${bw}" height="${hh.toFixed(1)}" style="fill:var(--sage)" rx="2"><title>${String(h).padStart(2, "0")}:00 · ${v}</title></rect>
       ${axisText(x + bw / 2, H - 8, `${String(h).padStart(2, "0")}h`)}`;
     x += bw + 6;
   }
@@ -701,6 +757,9 @@ function conditionsHtml(sites) {
     ${(survey.regions || []).length ? `<p style="margin:0 0 14px"><label>${t("Species list for this region")}
       <select data-ctx="" data-field="region" aria-label="${t("Species list for this region")}"><option value="">${t("none")}</option>${survey.regions.map(r => `<option value="${esc(r)}" ${(survey.context || {}).region === r ? "selected" : ""}>${t(r)}</option>`).join("")}</select></label>
       <span class="hint">${t("A suggestion outside the list gets a \"not expected here\" note. Nothing is blocked.")}</span></p>` : ""}
+    <p style="margin:0 0 14px"><label>${t("Hours to add to the detector's clock")}
+      <input class="field" style="width:6em" type="number" min="-14" max="14" step="0.5" data-ctx="" data-field="clock_h" value="${(survey.context || {}).clock_h ?? ""}"></label>
+      <span class="hint">${survey.utc_files ? t("{0} recordings carry UTC time. For local time add 7 in Indonesia (west), Thailand and Vietnam, 8 in Malaysia, Singapore and the Philippines, 1 or 2 in Hungary.", survey.utc_files) : t("Leave empty when the detector ran on local time.")}</span></p>
     <div style="overflow-x:auto"><table class="sum"><tr><th>${t("Detector")}</th><th>${t("Habitat")}</th><th>${t("Recording method")}</th><th>${t("Microphone height (m)")}</th><th>${t("Note")}</th></tr>
     ${row("", t("Whole survey"), survey.context || {}, t("not set"))}
     ${sites.map(s => row(s.id, s.id, s.context || {}, t("same as survey"))).join("")}</table></div></section>`;
@@ -709,7 +768,10 @@ function conditionsHtml(sites) {
 async function saveContext(site) {
   const ctx = {};
   document.querySelectorAll(`[data-ctx="${CSS.escape(site)}"]`).forEach(el => { if (el.value !== "") ctx[el.dataset.field] = el.value; });
-  survey = await (await fetch("/api/context", { method: "POST", body: JSON.stringify({ site, context: ctx }) })).json();
+  const res = await post("/api/context", { site, context: ctx });
+  if (res.error) return;
+  survey = res;
+  if (document.activeElement && document.activeElement.dataset.field === "clock_h") render();
   toast(t("Recording conditions saved."));
 }
 
@@ -725,7 +787,7 @@ function seasonHtml() {
     const sx = lo => pad + (W - 2 * pad) * ((lo - lo0) * Math.cos(la0 * Math.PI / 180)) / span;
     const sy = la => H - pad - (H - 2 * pad) * (la - la0) / span;
     const maxP = Math.max(1, ...located.map(s => s.passes));
-    const dots = located.map(s => `<g><circle cx="${sx(s.lon).toFixed(1)}" cy="${sy(s.lat).toFixed(1)}" r="${(6 + 14 * Math.sqrt(s.passes / maxP)).toFixed(1)}" style="fill:var(--amber);fill-opacity:.75"><title>${esc(s.id)}: ${t("{0} passes", s.passes)}</title></circle>
+    const dots = located.map(s => `<g><circle cx="${sx(s.lon).toFixed(1)}" cy="${sy(s.lat).toFixed(1)}" r="${(6 + 14 * Math.sqrt(s.passes / maxP)).toFixed(1)}" style="fill:var(--sage);fill-opacity:.75"><title>${esc(s.id)}: ${t("{0} passes", s.passes)}</title></circle>
       <text x="${(sx(s.lon) + 12).toFixed(1)}" y="${(sy(s.lat) - 12).toFixed(1)}" style="fill:var(--moon)" font-size="22">${esc(String(s.id).slice(-6))}</text></g>`).join("");
     const km = (span * 111).toFixed(span * 111 < 10 ? 1 : 0);
     out += `<section class="panel"><h2>${t("Detector sites")}</h2>
@@ -736,7 +798,7 @@ function seasonHtml() {
     out += `<section class="panel"><h2>${t("Sites")}</h2><div style="overflow-x:auto"><table class="sum"><tr><th>${t("Detector")}</th><th>${t("Position")}</th><th>${t("Device")}</th><th>${t("Files")}</th><th>${t("Passes")}</th><th>${t("Most common")}</th></tr>
       ${sites.map(s => `<tr><td>${esc(s.id)}</td><td>${s.lat != null ? `${s.lat.toFixed(5)}, ${s.lon.toFixed(5)}` : "-"}</td><td>${esc(s.device || "")}</td><td>${s.files}</td><td>${s.passes}</td><td>${esc(tr(topKey(s.groups) || ""))}</td></tr>`).join("")}</table></div></section>`;
   } else {
-    out += `<p class="empty">${t("No detector positions found in these recordings. Song Meter, Pettersson and other detectors that write GUANO metadata with GPS show up here automatically.")}</p>`;
+    out += `<p class="empty">${t("No detector positions found in these recordings. Song Meter, Pettersson and other detectors that write GUANO metadata with GPS show up here automatically, and so does each sub-folder.")}</p>`;
   }
   if (nights.length) {
     const groups = [...new Set(nights.flatMap(n => Object.keys(n.groups)))];
@@ -777,27 +839,49 @@ document.addEventListener("click", async e => {
   if (el.dataset.export) $("#export").click();
   if (el.id === "autoplay") { Q.autoplay = el.checked; try { localStorage.setItem("wildward-autoplay", el.checked ? "1" : "0"); } catch (e) { /* per visit only */ } }
   if (el.dataset.more) { const id = +el.dataset.more; expanded.has(id) ? expanded.delete(id) : expanded.add(id); render(); }
-  if (el.dataset.pick) { const id = +el.dataset.pick; el.checked ? unpicked.delete(id) : unpicked.add(id); el.closest(".pass").classList.toggle("off", !el.checked); }
-  if (el.dataset.label || el.dataset.clear || el.dataset.unknown) {
-    const id = +(el.dataset.label || el.dataset.clear || el.dataset.unknown), c = survey.clusters.find(c => c.id === id);
-    const label = el.dataset.clear ? null : el.dataset.unknown ? "Unknown (not in library)" : document.querySelector(`[data-input="${id}"]`).value.trim();
-    if (el.dataset.label && !label) { toast(t("Type a species or genus first.")); return; }
-    const ids = c.passes.filter(i => !unpicked.has(i));
+  if (el.dataset.pick) { const id = +el.dataset.pick; el.checked ? unpicked.delete(id) : unpicked.add(id); el.closest(".pass").classList.toggle("off", !el.checked); const box = el.closest(".cluster").querySelector("[data-label]"), n = groupAim(survey.clusters.find(c => c.id === +box.dataset.label)).length; box.textContent = n === 1 ? t("Label 1 pass") : t("Label {0} passes", n); }
+  const act = ["label", "clear", "unknown", "noise", "agree"].find(k => el.dataset[k]);
+  if (act) {
+    const id = +el.dataset[act], c = survey.clusters.find(c => c.id === id);
+    const label = { clear: () => null, unknown: () => UNKNOWN, noise: () => NOT_A_BAT, agree: () => el.dataset.name, label: () => document.querySelector(`[data-input="${id}"]`).value.trim() }[act]();
+    if (act === "label" && !label) { toast(t("Type a species or genus first.")); return; }
+    const ids = groupAim(c);
     if (!ids.length) { toast(t("Tick at least one pass.")); return; }
     el.disabled = true;
-    survey = await (await fetch("/api/label", { method: "POST", body: JSON.stringify({ passes: ids, label }) })).json();
-    render(); toast(label ? t("Labelled {0} passes as {1}.", ids.length, label) : t("Cleared {0} labels.", ids.length));
+    remember(ids);
+    const res = await post("/api/label", { passes: ids, label });
+    if (res.error) { undo.pop(); el.disabled = false; return; }
+    survey = res;
+    render(); toast(label ? t("Labelled {0} passes as {1}.", ids.length, tr(label)) : t("Cleared {0} labels.", ids.length), 7000, { text: t("Undo"), go: undoLast });
   }
 });
 $("#export").onclick = async () => {
-  const r = await (await fetch("/api/export", { method: "POST" })).json();
-  toast(t("Saved in the survey folder (.wildward): passes.csv, calls.csv, report.html, occurrences.csv ({0} reviewed records in Darwin Core, ready for GBIF) and two files for Whombat", r.n_occurrences ?? 0));
+  const b = $("#export"); b.disabled = true;
+  const r = await post("/api/export"); b.disabled = false;
+  if (!r.error) showExported(r);
 };
+function showExported(r) {
+  const row = (file, text) => `<tr><td><b>${file}</b></td><td>${text}</td></tr>`;
+  $("#main").innerHTML = `<section class="start"><h2>${t("Exported")}</h2>
+    ${(r.problems || []).map(p => `<p class="unusual" role="alert">${esc(tr(p))}</p>`).join("")}
+    <p class="hint">${t("Everything is in the folder {0}, next to your recordings.", `<b>${esc(r.folder)}</b>`)}</p>
+    <table class="sum" style="margin:18px 0">
+      ${r.report ? row("report.html", t("The survey on one page")) : ""}
+      ${r.activity ? row("activity.csv", t("Passes per site, night and species, with recording hours")) : ""}
+      ${r.csv ? row("passes.csv", t("Every bat pass")) : ""}
+      ${r.calls ? row("calls.csv", t("Every measured call")) : ""}
+      ${r.occurrences ? row("occurrences.csv", t("{0} identified passes in Darwin Core, for GBIF", r.n_occurrences ?? 0)) : ""}
+      ${r.whombat ? row("whombat_*.json", t("For the annotation tool Whombat")) : ""}</table>
+    <p style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="openRes">${t("Open the folder")}</button><button class="btn ghost" id="backRes">${t("Back to review")}</button></p></section>`;
+  $("#openRes").onclick = () => post("/api/open_results");
+  $("#backRes").onclick = render;
+}
 $("#exportGuano").onclick = async () => {
-  const r = await (await fetch("/api/export_guano", { method: "POST" })).json();
-  if (r.error) return toast(r.error);
+  const r = await post("/api/export_guano");
+  if (r.error) return;
   const skipped = (r.skipped || []).length;
-  toast((r.files ? t("Wrote {0} identified recordings with GUANO metadata to .wildward/guano. Your original recordings were not changed.", r.files) : t("No pass has been identified yet, so there is nothing to write.")) + (skipped ? " " + t("{0} files could not be written.", skipped) : ""));
+  toast((r.files ? t("Wrote {0} identified recordings with GUANO metadata. Your original recordings were not changed.", r.files) : t("No pass has been identified yet, so there is nothing to write.")) + (skipped ? " " + t("{0} files could not be written.", skipped) : ""), 10000,
+    r.files ? { text: t("Open the folder"), go: () => post("/api/open_results") } : undefined);
 };
 document.addEventListener("change", e => { if (e.target.dataset && "ctx" in e.target.dataset) saveContext(e.target.dataset.ctx); });
 $("#openOther").onclick =() => showStart({ folder: survey && survey.folder });
@@ -805,7 +889,7 @@ $("#lang").onchange = e => { setLang(e.target.value); applyStatic(); survey ? re
 applyStatic();
 $("#refBtn").onclick = () => survey && showReference();
 
-const esc = s => String(s).replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+function esc(s) { return String(s).replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m])); }
 const topKey = o => Object.entries(o || {}).sort((a, b) => b[1] - a[1])[0]?.[0];
 const mean = a => a.length ? a.reduce((s, v) => s + v, 0) / a.length : 0;
 const median = a => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.floor(s.length / 2)] : 0; };

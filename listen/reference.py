@@ -7,6 +7,7 @@ set the factor per library, or put a file named te.txt containing e.g. 16 in a s
 The library is embedded once and cached in <library>/.wildward-reference.npz, so loading
 it again is instant. Nothing leaves the computer.
 """
+import hashlib
 import json
 from pathlib import Path
 
@@ -15,12 +16,23 @@ import numpy as np
 from . import calls as callmod, detect, embed
 
 CACHE = ".wildward-reference.npz"
+VERSION = "v3"     # raise when calls are measured differently, so libraries are learned again
+
+
+def _cache_places(library: Path) -> list[Path]:
+    """In the library itself, else (a read-only disk) in the user's own folder."""
+    key = hashlib.sha1(str(library.resolve()).lower().encode("utf8")).hexdigest()[:16]
+    return [library / CACHE, Path.home() / ".wildward-listen" / f"reference-{key}.npz"]
+
+
+def _recordings(folder: Path) -> list[Path]:
+    return sorted(p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in detect.AUDIO_EXT and not p.name.startswith("._"))
 
 
 def _te_for(folder: Path, default: int) -> int:
     f = folder / "te.txt"
     try:
-        return int(f.read_text().strip()) if f.exists() else default
+        return max(1, int(f.read_text().strip())) if f.exists() else default
     except ValueError:
         return default
 
@@ -28,39 +40,50 @@ def _te_for(folder: Path, default: int) -> int:
 def build(library: Path, time_expansion: int = 1, progress=print, max_passes_per_file: int = 3) -> dict:
     """Embed the loudest passes of every reference recording. Returns {'X', 'y', 'files', 'species'}."""
     library = Path(library)
-    cache = library / CACHE
     species_dirs = sorted(d for d in library.iterdir() if d.is_dir() and not d.name.startswith("."))
-    signature = json.dumps([(d.name, sorted(p.name for p in d.glob("*.[wW][aA][vV]"))) for d in species_dirs] + [time_expansion, "v2"])
-    if cache.exists():
-        z = np.load(cache, allow_pickle=False)
-        if str(z["signature"]) == signature:
-            progress(f"Reference library loaded from cache: {len(set(z['y']))} species")
-            return {"X": z["X"], "F": z["F"], "y": z["y"], "files": z["files"], "species": sorted(set(z["y"].tolist()))}
-    windows, owner, labels, files, feats, skipped = [], [], [], [], [], 0
+    signature = json.dumps([[d.name, _te_for(d, time_expansion), [[p.name, p.stat().st_size, int(p.stat().st_mtime)] for p in _recordings(d)]]
+                            for d in species_dirs] + [VERSION])
+    for cache in _cache_places(library):
+        try:
+            z = np.load(cache, allow_pickle=False)
+            if str(z["signature"]) == signature:
+                progress(f"Reference library loaded from cache: {len(set(z['y']))} species")
+                return {"X": z["X"], "F": z["F"], "y": z["y"], "files": z["files"], "species": sorted(set(z["y"].tolist()))}
+        except (OSError, ValueError, KeyError):
+            continue
+    X, labels, files, feats, skipped, n_windows = [], [], [], [], 0, 0
     for d in species_dirs:
-        te = _te_for(d, time_expansion)
-        for f in sorted(d.glob("*.[wW][aA][vV]")):
+        te, windows, owner = _te_for(d, time_expansion), [], []
+        for f in _recordings(d):
             try:
-                x = detect.load(f, te)
+                rec = detect.Recording(f, te)
+                found = sorted(detect.find_in(rec, f.name), key=lambda p: -p.snr_db)[:max_passes_per_file]
+                for p in found:
+                    offset = max(0.0, p.start - 0.6)
+                    around = rec.segment(offset, p.end + 0.6, p.channel)
+                    clip = around[int((p.start - offset) * detect.SR): int((p.end - offset) * detect.SR)]
+                    own = detect.pass_windows(around, p, offset=offset)   # same windows as a survey pass, so embeddings compare
+                    feats.append(callmod.feature_vector(callmod.summarise(callmod.measure_calls(clip, rec.real_sr, around))))
+                    windows += own
+                    owner += [len(labels)] * len(own)
+                    labels.append(d.name)
+                    files.append(f"{d.name}/{f.name}")
             except Exception:
                 skipped += 1
-                continue
-            for p in sorted(detect.find_passes(x, f.name), key=lambda p: -p.snr_db)[:max_passes_per_file]:
-                for w in detect.pass_windows(x, p):   # same windows as a survey pass, so embeddings compare
-                    windows.append(w)
-                    owner.append(len(labels))
-                labels.append(d.name)
-                files.append(f"{d.name}/{f.name}")
-                clip = x[int(p.start * detect.SR): int(p.end * detect.SR)]
-                feats.append(callmod.feature_vector(callmod.summarise(callmod.measure_calls(clip))))
+        if windows:   # one species at a time, so a big library needs little memory
+            W, o = embed.embed(windows), np.array(owner)
+            X += [W[o == i].mean(axis=0) for i in sorted(set(owner))]
+            n_windows += len(windows)
         progress(f"reference: read {d.name}")
-    if not windows:
+    if not labels:
         raise ValueError("No bat calls found in the reference library. Check the folder layout and time-expansion factor.")
-    progress(f"reference: listening to {len(windows)} call windows")
-    W = embed.embed(np.stack(windows), progress=lambda a, b: progress(f"reference: embedded {a}/{b}"))
-    owner = np.array(owner)
-    X = np.stack([W[owner == i].mean(axis=0) for i in range(len(labels))])   # one vector per pass
-    y, files, F = np.array(labels), np.array(files), np.stack(feats)
-    np.savez_compressed(cache, X=X, F=F, y=y, files=files, signature=np.array(signature))
+    X, y, files, F = np.stack(X), np.array(labels), np.array(files), np.stack(feats)
+    for cache in _cache_places(library):
+        try:
+            cache.parent.mkdir(parents=True, exist_ok=True)
+            np.savez_compressed(cache, X=X, F=F, y=y, files=files, signature=np.array(signature))
+            break
+        except OSError:   # the library is on a disk that cannot be written: try the user's own folder
+            continue
     progress(f"Reference library ready: {len(set(labels))} species, {len(labels)} passes, {skipped} files skipped")
     return {"X": X, "F": F, "y": y, "files": files, "species": sorted(set(labels))}

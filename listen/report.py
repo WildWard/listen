@@ -1,57 +1,121 @@
-"""CSV of every pass, a one-page HTML survey report, Darwin Core occurrences and the Whombat files."""
+"""What a user takes away, in <survey>/WildWard results/: tables of passes, calls and activity, a one-page report,
+Darwin Core occurrences and the files for Whombat. Each part is written on its own: when one fails (a table still
+open in Excel, say) the others are written all the same, and the message says what to do."""
 import csv
 import html
 from collections import Counter
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
-from . import whombat
+from . import names, whombat
 from .engine import Survey
 
 
-def export(survey: Survey) -> dict:
-    out = survey.dir
-    rows = []
-    for p in survey.passes:
-        species = p["label"] or (f'{p["genus"]} sp.' if p.get("genus") else p["suggestion"]) or ""
-        rows.append({"file": p["file"], "start_s": p["start"], "end_s": p["end"], "peak_khz": p["peak_khz"],
-                     "species": species, "reviewed": "yes" if p["label"] else "no",
-                     "confidence": "" if p["label"] else (p["confidence"] or ""), "cluster": p["cluster"]})
-    for r, p in zip(rows, survey.passes):
-        m = p.get("measures") or {}
-        r.update({"time": (p.get("time") or {}).get("iso") or "", "call_shape": m.get("shape", ""),
-                  "f_char_khz": m.get("f_char_khz", ""), "duration_ms": m.get("duration_ms", ""),
-                  "sound_type": (p.get("sound") or {}).get("type", ""),
-                  "unusual_frequency": "yes" if p.get("unusual") else "",
-                  "nearest_known_species": (p.get("unusual") or {}).get("nearest", ""),
-                  "frequency_mismatch": "yes" if p.get("misfit") and not p["label"] else "",
-                  "outside_species_list": (p.get("unexpected") or "") if not p["label"] else ""})
-        ctx = survey.context_for(p["file"])
-        r.update({"habitat": ctx.get("habitat", ""), "recording_method": ctx.get("method", ""),
-                  "height_m": ctx.get("height_m", ""), "conditions_note": ctx.get("note", "")})
-    csv_path = out / "passes.csv"
-    with csv_path.open("w", newline="", encoding="utf8") as f:
-        w = csv.DictWriter(f, fieldnames=list(rows[0]) if rows else ["file"])
+def _table(path: Path, rows: list[dict], fields: list[str] | None = None, excel: bool = True) -> Path:
+    """A CSV file. excel=True starts it with the mark that lets Excel read accents and other alphabets."""
+    path.parent.mkdir(exist_ok=True)
+    with path.open("w", newline="", encoding="utf-8-sig" if excel else "utf8") as f:
+        w = csv.DictWriter(f, fieldnames=fields or (list(rows[0]) if rows else ["file"]))
         w.writeheader()
         w.writerows(rows)
-    # one row per measured call: the format used for discriminant-function and library work
-    calls_path = out / "calls.csv"
-    call_rows = []
+    return path
+
+
+def night_of(iso: str) -> str:
+    """The evening a time belongs to: a night runs from noon to noon."""
+    return (datetime.fromisoformat(iso) - timedelta(hours=12)).date().isoformat()
+
+
+def shown_species(p: dict) -> str:
+    return p["label"] or (f'{p["genus"]} sp.' if p.get("genus") else p["suggestion"]) or ""
+
+
+def passes_table(survey: Survey) -> Path:
+    rows = []
     for p in survey.passes:
+        m, tm, ctx, meta = p.get("measures") or {}, p.get("time") or {}, survey.context_for(p["file"]), survey.files_meta.get(p["file"], {})
+        rows.append({"file": p["file"], "start_s": p["start"], "end_s": p["end"], "peak_khz": p["peak_khz"],
+                     "species": shown_species(p), "reviewed": "yes" if p["label"] else "no",
+                     "confidence": "" if p["label"] else (p["confidence"] or ""), "cluster": p["cluster"],
+                     "time": tm.get("iso") or "", "time_from": tm.get("source") or "", "night": night_of(tm["iso"]) if tm.get("iso") else "",
+                     "site": survey.site_of(p["file"]) or "", "latitude": meta.get("lat", ""), "longitude": meta.get("lon", ""),
+                     "channel": p.get("channel", 0) + 1, "call_shape": m.get("shape", ""),
+                     "f_char_khz": m.get("f_char_khz", ""), "duration_ms": m.get("duration_ms", ""),
+                     "sound_type": (p.get("sound") or {}).get("type", ""),
+                     "unusual_frequency": "yes" if p.get("unusual") else "",
+                     "nearest_known_species": (p.get("unusual") or {}).get("nearest", ""),
+                     "frequency_mismatch": "yes" if p.get("misfit") and not p["label"] else "",
+                     "outside_species_list": (p.get("unexpected") or "") if not p["label"] else "",
+                     "habitat": ctx.get("habitat", ""), "recording_method": ctx.get("method", ""),
+                     "height_m": ctx.get("height_m", ""), "conditions_note": ctx.get("note", "")})
+    return _table(survey.results / "passes.csv", rows)
+
+
+def calls_table(survey: Survey) -> Path:
+    """One row per measured call (the first 60 of each pass): for discriminant-function and library work."""
+    rows = []
+    for p in survey.passes:
+        ctx = survey.context_for(p["file"])
         for c in p.get("calls", []):
-            ctx = survey.context_for(p["file"])
-            call_rows.append({"file": p["file"], "pass_id": p["id"], "pass_start_s": p["start"],
-                              "species": p["label"] or p["suggestion"] or "", "reviewed": "yes" if p["label"] else "no",
-                              "habitat": ctx.get("habitat", ""), "recording_method": ctx.get("method", "")} | c)
-    with calls_path.open("w", newline="", encoding="utf8") as f:
-        w = csv.DictWriter(f, fieldnames=list(call_rows[0]) if call_rows else ["file"])
-        w.writeheader()
-        w.writerows(call_rows)
+            rows.append({"file": p["file"], "pass_id": p["id"], "pass_start_s": p["start"],
+                         "species": shown_species(p), "reviewed": "yes" if p["label"] else "no",
+                         "habitat": ctx.get("habitat", ""), "recording_method": ctx.get("method", "")} | c)
+    return _table(survey.results / "calls.csv", rows)
 
-    occ_path, n_occ = darwin_core(survey)
-    wb = whombat.export(survey)
 
-    reviewed = Counter(p["label"] for p in survey.passes if p["label"])
+ACTIVITY_FIELDS = ["site", "night", "species", "reviewed_passes", "suggested_passes", "minutes_with_activity", "recordings", "recorded_minutes"]
+
+
+def activity_rows(survey: Survey) -> list[dict]:
+    """Passes per site, night and species, next to how much was recorded: what a survey report needs. A night with
+    recordings and no bats gets a row too. Passes marked as not a bat are left out."""
+    effort, seen = {}, {}
+    for rel, info in survey.files.items():
+        if info.get("start"):
+            key = (survey.site_of(rel) or "", night_of(info["start"]))
+            e = effort.setdefault(key, [0, 0.0])
+            e[0], e[1] = e[0] + 1, e[1] + (info.get("seconds") or 0) / 60
+    for p in survey.bat_passes():
+        iso = (p.get("time") or {}).get("iso")
+        if not iso or names.is_noise(p["suggestion"]) and not p["label"]:
+            continue
+        r = seen.setdefault((survey.site_of(p["file"]) or "", night_of(iso)), {}).setdefault(shown_species(p) or "not identified", [0, 0, set()])
+        r[0 if p["label"] else 1] += 1
+        r[2].add(iso[:16])
+    rows = []
+    for site, night in sorted(set(effort) | set(seen)):
+        n, minutes = effort.get((site, night), ("", ""))
+        more = {"recordings": n, "recorded_minutes": round(minutes, 1) if n else ""}
+        for sp, (lab, sug, mins) in sorted(seen.get((site, night), {}).items()) or [("", (0, 0, ()))]:
+            rows.append({"site": site, "night": night, "species": sp, "reviewed_passes": lab, "suggested_passes": sug,
+                         "minutes_with_activity": len(mins)} | more)
+    return rows
+
+
+def activity_table(survey: Survey) -> Path:
+    return _table(survey.results / "activity.csv", activity_rows(survey), ACTIVITY_FIELDS)
+
+
+def export(survey: Survey) -> dict:
+    survey.results.mkdir(exist_ok=True)
+    out, problems = {"folder": str(survey.results)}, []
+    for key, make in (("csv", passes_table), ("calls", calls_table), ("activity", activity_table), ("report", page),
+                      ("occurrences", darwin_core), ("whombat", whombat.export)):
+        try:
+            got = make(survey)
+            if key == "occurrences":
+                got, out["n_occurrences"] = got
+            out[key] = str(got) if isinstance(got, Path) else got
+        except PermissionError as e:
+            problems.append(f"{Path(e.filename or key).name} is open in another program. Close it there and export again.")
+        except Exception as e:
+            problems.append(f"{key}: {e}")
+    return out | {"problems": problems}
+
+
+def page(survey: Survey) -> Path:
+    reviewed = Counter(p["label"] for p in survey.bat_passes() if p["label"])
+    noise = len(survey.passes) - len(survey.bat_passes())
     suggested = Counter(p["suggestion"] for p in survey.passes if not p["label"] and p["suggestion"])
     unknown = sum(1 for p in survey.passes if not p["label"] and not p["suggestion"])
     species = sorted(set(reviewed) | set(suggested))
@@ -83,24 +147,31 @@ def export(survey: Survey) -> dict:
             c.get("habitat"), c.get("method"), f"microphone {c['height_m']} m up" if c.get("height_m") is not None else None,
             c.get("note")) if x)) + "</li>" for site, c in conds if c)
     cond_note = f"<h2>Recording conditions</h2><ul>{cond_note}</ul>" if cond_note else ""
-    page = f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Survey report</title>
-<style>body{{font:16px/1.5 system-ui,sans-serif;max-width:760px;margin:40px auto;padding:0 16px;color:#12201a}}
+    act = activity_rows(survey)
+    activity = ""
+    if act:
+        cells = "".join("<tr>" + "".join(f"<td>{html.escape(str(r[k]))}</td>" for k in ACTIVITY_FIELDS) + "</tr>" for r in act[:400])
+        head = "".join(f"<th>{k.replace('_', ' ').capitalize()}</th>" for k in ACTIVITY_FIELDS)
+        activity = (f"<h2>Activity per site and night</h2><p class='note'>A night runs from noon to noon. The whole table is in activity.csv"
+                    + (f", the first 400 of {len(act)} rows are shown here" if len(act) > 400 else "") + f".</p><table><tr>{head}</tr>{cells}</table>")
+    text = f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Survey report</title>
+<style>body{{font:16px/1.5 system-ui,sans-serif;max-width:960px;margin:40px auto;padding:0 16px;color:#12201a}}
 h1{{margin:0 0 4px}}table{{border-collapse:collapse;width:100%;margin:16px 0}}td,th{{border-bottom:1px solid #ddd;padding:8px;text-align:left}}
 .note{{color:#56645c;font-size:13px}}</style></head><body>
 <h1>Bat survey report</h1>
 <p class="note">{html.escape(str(survey.folder))} · generated {datetime.now():%Y-%m-%d %H:%M} with WildWard Listen</p>
-<p><b>{len(survey.passes)}</b> bat passes in <b>{files}</b> recordings. <b>{sum(reviewed.values())}</b> reviewed by an expert,
-<b>{sum(suggested.values())}</b> suggested by the model and not yet reviewed, <b>{unknown}</b> unidentified.</p>
+<p><b>{len(survey.bat_passes())}</b> bat passes in <b>{files}</b> recordings. <b>{sum(reviewed.values())}</b> reviewed by an expert,
+<b>{sum(suggested.values())}</b> suggested by the model and not yet reviewed, <b>{unknown}</b> unidentified.{f" Another {noise} were marked as not a bat." if noise else ""}</p>
 {cond_note}
 {odd_note}
 {wind_note}
 <table><tr><th>Species</th><th>Reviewed passes</th><th>Suggested, unreviewed</th></tr>{table}</table>
+{activity}
 <p class="note">Suggestions come from a classifier trained on this survey's own reviewed passes. Treat unreviewed
 suggestions as leads, not identifications. Skipped files: {len(survey.skipped)}.</p></body></html>"""
-    report_path = out / "report.html"
-    report_path.write_text(page, encoding="utf8")
-    return {"csv": str(csv_path), "calls": str(calls_path), "report": str(report_path), "occurrences": str(occ_path),
-            "n_occurrences": n_occ, "whombat": wb}
+    path = survey.results / "report.html"
+    path.write_text(text, encoding="utf8")
+    return path
 
 
 DWC_FIELDS = ["occurrenceID", "basisOfRecord", "eventDate", "scientificName", "taxonRank", "kingdom", "phylum", "class",
@@ -116,7 +187,7 @@ def darwin_core(survey: Survey) -> tuple[Path, int]:
     rows = []
     for p in survey.passes:
         name = p["label"]
-        if not name or name.lower().startswith("unknown"):
+        if not names.is_taxon(name):
             continue
         meta = survey.files_meta.get(p["file"], {})
         ctx = survey.context_for(p["file"])
@@ -125,7 +196,8 @@ def darwin_core(survey: Survey) -> tuple[Path, int]:
         rows.append({
             "occurrenceID": f"wildward-listen:{survey.folder.name}:{p['file']}:{p['start']:.2f}",
             "basisOfRecord": "MachineObservation",
-            "eventDate": (p.get("time") or {}).get("iso") or "",
+            # the date a file was last changed is not a date of observation, so it never goes out as one
+            "eventDate": (p.get("time") or {}).get("iso") or "" if (p.get("time") or {}).get("source") != "file date" else "",
             "scientificName": name,
             "taxonRank": "species" if len(name.split()) >= 2 else "genus",
             "kingdom": "Animalia", "phylum": "Chordata", "class": "Mammalia", "order": "Chiroptera",
@@ -141,9 +213,5 @@ def darwin_core(survey: Survey) -> tuple[Path, int]:
             "associatedMedia": p["file"],
             "occurrenceRemarks": "call " + ", ".join(parts) + (f", shape {m['shape']}" if m.get("shape") else "") if parts else "",
         })
-    path = survey.dir / "occurrences.csv"
-    with path.open("w", newline="", encoding="utf8") as f:
-        w = csv.DictWriter(f, fieldnames=DWC_FIELDS)
-        w.writeheader()
-        w.writerows(rows)
+    path = _table(survey.results / "occurrences.csv", rows, DWC_FIELDS, excel=False)
     return path, len(rows)
