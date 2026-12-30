@@ -52,11 +52,54 @@ def run_window(url: str, server, app) -> None:
         window.dom.document.events.dragover += DOMEventHandler(noop, True, True)
         window.dom.document.events.drop += DOMEventHandler(on_drop, True, True)
 
+    # Labels wait in the page while Listen learns from the one before. When the window closes, WebView2 ends the page at once,
+    # and in 8 of 50 tries its "pagehide" did not get through. So first fetch what is waiting, then let the window close.
+    held, asked = [], threading.Event()
+
+    def closing():
+        if asked.is_set() or not window.events.loaded.is_set():
+            return True
+        threading.Thread(target=ask, daemon=True).start()
+        return False
+
+    def ask():
+        waiting = "survey && Q.pending.size ? {survey: survey.id, passes: [...Q.pending.keys()], labels: [...Q.pending.values()]} : null"
+        t = threading.Thread(target=lambda: held.append(window.evaluate_js(waiting)), daemon=True)
+        t.start()
+        t.join(10)   # a page that hangs must not keep the window open
+        asked.set()
+        window.destroy()
+
+    def on_windows():
+        def shutdown(_, e):   # "not yet" would hold up Windows itself, with a screen that names Listen as the obstacle
+            if str(e.CloseReason) == "WindowsShutDown":
+                e.Cancel = False
+
+        def ready(view, e):   # keep the settings, but not every folder and name that was ever typed
+            if e.IsSuccess:
+                view.CoreWebView2.Settings.IsGeneralAutofillEnabled = False
+        window.native.FormClosing += shutdown
+        window.native.webview.CoreWebView2InitializationCompleted += ready
+
     window.events.loaded += bind
+    window.events.closing += closing
+    if sys.platform == "win32":
+        window.events.before_show += on_windows
     icon = Path(__file__).parent / "listen" / "ui" / "icon.ico"
-    webview.start(icon=str(icon) if icon.exists() else None)
-    time.sleep(0.4)     # the page sends the labels it still held when it closes
-    with app.lock:      # and those are saved before anything stops
+    # not private, or the page forgets the language and "Play each pass automatically"
+    webview.start(icon=str(icon) if icon.exists() else None, private_mode=False, storage_path=str(Path.home() / ".wildward-listen-window"))
+    survey = app.survey
+    if survey:
+        survey.suggest = lambda: None   # nobody is left to see new suggestions
+    time.sleep(0.4)     # what the page sent last may still be on its way
+    with app.lock:      # everything is saved before anything stops
+        for h in held:
+            if h and survey and survey.id == h["survey"]:
+                try:
+                    survey.label(h["passes"], None, h["labels"])
+                except Exception as e:
+                    traceback.print_exc()
+                    say_it_failed(f"The last {len(h['passes'])} labels could not be saved. Please give them again next time.\n\n{e}")
         server.shutdown()
 
 
@@ -99,7 +142,8 @@ def say_it_failed(what: str) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser(description="Offline bat call review")
     ap.add_argument("folder", type=Path, nargs="?")
-    ap.add_argument("--te", type=int, default=1, help="time-expansion factor if files are stored slowed down (often 10 or 16)")
+    ap.add_argument("--te", type=int, help="time-expansion factor if files are stored slowed down (often 10 or 16). "
+                                           "Without it: as the survey was read before, or real time for a new one")
     ap.add_argument("--port", type=int, default=8790)
     ap.add_argument("--rescan", action="store_true", help="ignore saved results and scan again")
     ap.add_argument("--no-browser", action="store_true")

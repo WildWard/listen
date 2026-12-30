@@ -1,7 +1,8 @@
 @echo off
 rem Starts WildWard Listen in its own window. Close that window to stop it. (Log: %USERPROFILE%\.wildward-listen.log)
-if not exist "%~dp0.venv\Scripts\python.exe" (
-  echo WildWard Listen is not installed yet. Double-click "Install WildWard Listen.bat" first.
+rem Not only "is it there": when the folder was moved, its Python is still there but no longer runs.
+"%~dp0.venv\Scripts\python.exe" -c "" >nul 2>nul || (
+  echo WildWard Listen is not installed yet, or its folder was moved. Double-click "Install WildWard Listen.bat" first.
   pause
   exit /b 1
 )

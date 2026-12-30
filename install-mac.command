@@ -1,8 +1,9 @@
 #!/bin/bash
 # WildWard Listen installer for macOS. Double-click this file in Finder (first time: right-click > Open).
 #
-# Everything goes into this folder: a private Python (via uv) and the app's packages, nothing
-# system-wide, no admin password. Needs internet once (about 1 GB including the Perch 2.0 model).
+# A private Python (via uv) and the app's packages go into this folder, the Perch 2.0 sound model (about 400 MB) into
+# .cache/kagglehub in your home folder. Nothing is installed system-wide, no admin password. Needs internet once (about
+# 1 GB in total, including the model). After that it works offline.
 set -e
 cd "$(dirname "$0")"
 APP="$(pwd)"
@@ -28,9 +29,10 @@ if [ ! -x "$TOOLS/uv" ]; then
   curl -fsSL "https://github.com/astral-sh/uv/releases/download/$UV_VERSION/uv-$ARCH.tar.gz" | tar -xz -C "$TOOLS" --strip-components 1
 fi
 
-if [ ! -x "$APP/.venv/bin/python" ]; then
+# not there yet, or the app folder was moved and it still looks for the old place
+if ! "$APP/.venv/bin/python" -c "pass" 2>/dev/null; then
   step "Setting up a private Python 3.12"
-  "$TOOLS/uv" venv "$APP/.venv" --python 3.12
+  "$TOOLS/uv" venv "$APP/.venv" --python 3.12 --allow-existing   # keeps the packages that are already there
 fi
 
 step "Installing WildWard Listen's packages (the biggest step, a few minutes)"

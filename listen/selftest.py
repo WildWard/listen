@@ -50,7 +50,7 @@ if __name__ == "__main__":
     except ImportError as e:
         print(f"Self-test FAILED: a part of the app cannot be loaded ({e}).\n"
               "On Windows this is most often the missing Microsoft Visual C++ runtime. Install it from\n"
-              "https://aka.ms/vs/17/release/vc_redist.x64.exe and run the installer again.")
+              "https://aka.ms/vc14/vc_redist.x64.exe and run the installer again.")
         sys.exit(1)
     except Exception as e:
         print(f"Self-test FAILED: {type(e).__name__}: {e}")

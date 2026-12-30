@@ -7,7 +7,9 @@ from pathlib import Path
 
 import numpy as np
 
-PERCH_DIR = Path.home() / ".cache/kagglehub/models/google/bird-vocalization-classifier/tensorFlow2/perch_v2_cpu/1"
+# with its version number: the confidences were measured with this one, and a newer one would lie in another folder
+PERCH = "google/bird-vocalization-classifier/tensorFlow2/perch_v2_cpu/1"
+PERCH_DIR = Path.home() / ".cache/kagglehub/models" / PERCH
 _model = None
 
 
@@ -20,7 +22,7 @@ def _load():
             model = load()
         except Exception:   # never downloaded, or a download that broke off: fetch it (needs internet once)
             import kagglehub
-            kagglehub.model_download("google/bird-vocalization-classifier/tensorFlow2/perch_v2_cpu", force_download=PERCH_DIR.exists())
+            kagglehub.model_download(PERCH, force_download=PERCH_DIR.exists())
             model = load()
         _model = (tf, model)
     return _model
