@@ -15,10 +15,14 @@ def _load():
     global _model
     if _model is None:
         import tensorflow as tf  # imported lazily: it takes a few seconds
-        if not PERCH_DIR.exists():
-            import kagglehub  # first run only, needs internet once
-            kagglehub.model_download("google/bird-vocalization-classifier/tensorFlow2/perch_v2_cpu")
-        _model = (tf, tf.saved_model.load(str(PERCH_DIR)).signatures["serving_default"])
+        load = lambda: tf.saved_model.load(str(PERCH_DIR)).signatures["serving_default"]
+        try:
+            model = load()
+        except Exception:   # never downloaded, or a download that broke off: fetch it (needs internet once)
+            import kagglehub
+            kagglehub.model_download("google/bird-vocalization-classifier/tensorFlow2/perch_v2_cpu", force_download=PERCH_DIR.exists())
+            model = load()
+        _model = (tf, model)
     return _model
 
 

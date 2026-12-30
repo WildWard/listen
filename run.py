@@ -9,6 +9,7 @@ import argparse
 import json
 import sys
 import threading
+import time
 import traceback
 import webbrowser
 from pathlib import Path
@@ -26,7 +27,7 @@ class WindowApi:
         return res[0] if res else None
 
 
-def run_window(url: str, server) -> None:
+def run_window(url: str, server, app) -> None:
     """A native desktop window around the local page (WebView2 on Windows, WebKit on macOS)."""
     import webview
     from webview.dom import DOMEventHandler
@@ -54,7 +55,9 @@ def run_window(url: str, server) -> None:
     window.events.loaded += bind
     icon = Path(__file__).parent / "listen" / "ui" / "icon.ico"
     webview.start(icon=str(icon) if icon.exists() else None)
-    server.shutdown()   # window closed: stop the local server too
+    time.sleep(0.4)     # the page sends the labels it still held when it closes
+    with app.lock:      # and those are saved before anything stops
+        server.shutdown()
 
 
 def quiet_console() -> None:
@@ -63,6 +66,26 @@ def quiet_console() -> None:
         log = open(Path.home() / ".wildward-listen.log", "a", encoding="utf8", buffering=1)
         sys.stdout = sys.stdout or log
         sys.stderr = sys.stderr or log
+
+
+def full_speed() -> None:
+    """Windows runs programs without a visible window on the slow cores. A scan can take hours and people put the window
+    away, so ask for normal speed. Everything works without it."""
+    if sys.platform != "win32":
+        return
+    import ctypes
+    from ctypes import wintypes
+
+    class Throttling(ctypes.Structure):
+        _fields_ = [("Version", wintypes.ULONG), ("ControlMask", wintypes.ULONG), ("StateMask", wintypes.ULONG)]
+    try:
+        k = ctypes.WinDLL("kernel32")
+        k.GetCurrentProcess.restype = wintypes.HANDLE
+        k.SetProcessInformation.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
+        t = Throttling(1, 1, 0)   # power throttling of execution speed: not wanted
+        k.SetProcessInformation(k.GetCurrentProcess(), 4, ctypes.byref(t), ctypes.sizeof(t))
+    except (OSError, AttributeError):
+        pass   # an older Windows
 
 
 def say_it_failed(what: str) -> None:
@@ -83,6 +106,7 @@ def main() -> None:
     ap.add_argument("--app", action="store_true", help="open in a desktop window instead of the browser")
     a = ap.parse_args()
     quiet_console()
+    full_speed()
     from listen.server import App, serve   # here and not at the top: if a part is missing, the user gets a message
 
     app = App()
@@ -104,7 +128,7 @@ def main() -> None:
     if a.app:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         print(f"WildWard Listen is running in its own window ({url}). Close the window to stop.")
-        run_window(url, server)
+        run_window(url, server, app)
         return
     print(f"WildWard Listen is running at {url}  (Ctrl+C to stop)")
     if not a.no_browser:

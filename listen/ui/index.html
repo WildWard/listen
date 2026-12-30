@@ -244,7 +244,8 @@ document.addEventListener("drop", e => { e.preventDefault(); if (!inWindow()) to
 
 async function post(url, body) {
   let r;
-  try { r = await (await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) })).json(); }
+  const which = survey && !["/api/open", "/api/stop"].includes(url) ? { survey: survey.id } : {};   // never label a survey this page does not show
+  try { r = await (await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...which, ...body }) })).json(); }
   catch (e) { r = { error: t("Listen does not answer. Close the window and start it again.") }; }
   if (r.error) toast(tr(r.error), 9000);
   return r;
@@ -270,6 +271,7 @@ function showStart(st = {}) {
     ${inWindow() ? `<p class="hint" style="margin-top:8px">${t("Or drag a folder of recordings onto this window.")}</p>` : ""}
     <label for="te">${t("How were the files recorded?")}</label>
     <select id="te">
+      <option value="">${t("As before (a new survey: real time)")}</option>
       <option value="1">${t("Real time (full-spectrum, 192 kHz or higher)")}</option>
       <option value="10">${t("Time-expanded 10x")}</option>
       <option value="16">${t("Time-expanded 16x")}</option>
@@ -280,7 +282,11 @@ function showStart(st = {}) {
     ${st.state === "error" ? `<div class="log">${esc((st.log || []).map(tr).join("\n"))}</div>` : ""}
   </section>`;
   $("#go").onclick = async () => {
-    const r = await post("/api/open", { folder: $("#f").value.trim(), te: +$("#te").value, rescan: $("#rescan").checked });
+    if ($("#go").disabled) return;
+    $("#go").disabled = true;
+    await Q.chain;   // labels of the survey that is still open go first
+    const r = await post("/api/open", { folder: $("#f").value.trim(), te: +$("#te").value || null, rescan: $("#rescan").checked });
+    $("#go").disabled = false;
     if (!r.error) boot();
   };
 }
@@ -303,6 +309,7 @@ function showReference() {
     ${secondOpinionForm()}
   </section>`;
   const go = async folder => {
+    await Q.chain;
     const res = await post("/api/reference", { folder, te: +$("#rte").value });
     if (!res.error) showScanning();
   };
@@ -404,7 +411,7 @@ async function undoLast() {
 function renderHeader() {
   const P = survey.passes, reviewed = P.filter(p => p.label).length;
   const parts = survey.folder.split(/[\\/]/).filter(Boolean);
-  $("#folder").innerHTML = `<strong>${esc(parts[parts.length - 1] || survey.folder)}</strong><span>${esc(survey.folder)}</span>`;
+  $("#folder").innerHTML = `<strong>${esc(parts[parts.length - 1] || survey.folder)}</strong><span>${esc(survey.folder)}${survey.skipped.length ? ` · <button class="more" data-view="season">${t("{0} files not read", survey.skipped.length)}</button>` : ""}</span>`;
   $("#nPasses").textContent = P.length.toLocaleString();
   $("#nReviewed").textContent = reviewed.toLocaleString();
   $("#progress").style.width = (P.length ? 100 * reviewed / P.length : 0) + "%";
@@ -576,21 +583,23 @@ function quickLabel(label) {
   p.label = label;   // shown at once; the server confirms and retrains in the background
   Q.pending.set(p.id, label);
   Q.back = false; Q.pos++;
-  const id = p.id;
   Q.chain = Q.chain.then(async () => {
-    try {
-      const res = await post("/api/label", { passes: [id], label });
-      if (res.error) throw new Error(res.error);
-      if (Q.pending.get(id) === label) Q.pending.delete(id);
-      survey = res;
-      for (const [pid, l] of Q.pending) survey.passes[pid].label = l;   // labels still on their way
-    } catch (e) {
-      Q.pending.delete(id); toast(t("Could not save the label: {0}", e.message));
-    }
+    if (!Q.pending.size) return;   // went out together with the one before
+    const sent = new Map(Q.pending);
+    const res = await post("/api/label", { passes: [...sent.keys()], labels: [...sent.values()] });
+    for (const [pid, l] of sent) if (Q.pending.get(pid) === l) Q.pending.delete(pid);
+    if (!res.error) survey = res;
+    for (const [pid, l] of Q.pending) survey.passes[pid].label = l;   // given while this was on its way
+    if (res.error) { for (const pid of sent.keys()) if (!Q.pending.has(pid)) survey.passes[pid].label = null; toast(t("Could not save the label: {0}", tr(res.error)), 12000); }
     if (view === "quick" && !(document.activeElement && document.activeElement.id === "qtype")) render(); else renderHeader();
   });
   render();
 }
+
+// the window closes with labels still waiting: hand them over on the way out
+window.addEventListener("pagehide", () => {
+  if (survey && Q.pending.size) navigator.sendBeacon("/api/label", new Blob([JSON.stringify({ survey: survey.id, passes: [...Q.pending.keys()], labels: [...Q.pending.values()] })], { type: "application/json" }));
+});
 
 function quickBack() {
   if (!Q.pos) return;
@@ -779,7 +788,9 @@ async function saveContext(site) {
 
 function seasonHtml() {
   const sites = survey.sites || [], nights = survey.nights || [];
-  let out = conditionsHtml(sites);
+  let out = survey.skipped.length ? `<section class="panel"><h2>${t("Files that were not read")}</h2><div style="overflow:auto;max-height:260px"><table class="sum">
+    ${survey.skipped.slice(0, 500).map(k => `<tr><td>${esc(k.file)}</td><td>${esc(tr(k.reason))}</td></tr>`).join("")}</table></div></section>` : "";
+  out += conditionsHtml(sites);
   const located = sites.filter(s => s.lat != null);
   if (located.length) {
     // offline "map": detector positions scaled to their bounding box, north up
@@ -859,6 +870,7 @@ document.addEventListener("click", async e => {
 });
 $("#export").onclick = async () => {
   const b = $("#export"); b.disabled = true;
+  await Q.chain;
   const r = await post("/api/export"); b.disabled = false;
   if (!r.error) showExported(r);
 };
@@ -867,6 +879,7 @@ function showExported(r) {
   $("#main").innerHTML = `<section class="start"><h2>${t("Exported")}</h2>
     ${(r.problems || []).map(p => `<p class="unusual" role="alert">${esc(tr(p))}</p>`).join("")}
     <p class="hint">${t("Everything is in the folder {0}, next to your recordings.", `<b>${esc(r.folder)}</b>`)}</p>
+    ${(r.left_out || []).length ? `<p class="hint">${t("Not in occurrences.csv, because they are not written like a scientific name: {0}", r.left_out.map(esc).join(", "))}</p>` : ""}
     <table class="sum" style="margin:18px 0">
       ${r.report ? row("report.html", t("The survey on one page")) : ""}
       ${r.activity ? row("activity.csv", t("Passes per site, night and species, with recording hours")) : ""}
@@ -879,6 +892,7 @@ function showExported(r) {
   $("#backRes").onclick = render;
 }
 $("#exportGuano").onclick = async () => {
+  await Q.chain;
   const r = await post("/api/export_guano");
   if (r.error) return;
   const skipped = (r.skipped || []).length;

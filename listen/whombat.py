@@ -32,7 +32,7 @@ def _id(*parts) -> str:
 def label_tag(label: str | None) -> tuple[str, str] | None:
     """The tag for an expert's label: a binomial is a species, a single word a genus. 'Unknown' gets no tag."""
     label = (label or "").strip()
-    if not names.is_taxon(label):
+    if not names.scientific(label):
         return None
     return ("species", label) if len(label.split()) >= 2 else ("genus", label)
 

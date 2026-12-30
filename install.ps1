@@ -50,7 +50,7 @@ Push-Location $App
 $ok = $LASTEXITCODE
 if ($ok -ne 0) {
     Pop-Location
-    throw "The sound model could not be downloaded or loaded (the reason is above). Check the internet connection and run the installer again: it goes on where it stopped."
+    throw "The sound model could not be downloaded or loaded (the reason is above). Check the internet connection and run the installer again."
 }
 
 Step "Trying it out on a test recording"

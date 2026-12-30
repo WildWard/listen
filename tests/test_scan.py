@@ -239,13 +239,13 @@ def test_old_surveys_still_open():
     w = d / ".wildward"
     j = json.loads((w / "survey.json").read_text(encoding="utf8"))
     j["passes"][0]["calls"] = s.passes[0]["calls"]
-    for k in ("files", "media"):
+    for k in ("files", "media", "data", "lost"):
         j.pop(k)
     j["passes"][0].pop("channel")
-    (w / "survey.json").write_text(json.dumps(j, indent=1), encoding="utf8"); (w / "calls.jsonl").unlink(); (w / "survey.previous.json").unlink()
+    (w / "survey.json").write_text(json.dumps(j, indent=1), encoding="utf8"); [x.unlink() for x in w.glob("calls*.jsonl")]; next(w.glob("embeddings*.npy")).replace(w / "embeddings.npy"); (w / "survey.previous.json").unlink()
     s = engine.Survey(d)
     assert s.passes[0]["label"] == "Myotis muricola" and s.passes[0]["calls"] and not s.pending() and s.big_spectrogram(0).exists()
-    assert not report.export(s)["problems"]
+    out = report.export(s); assert not out["problems"], out["problems"]
 
 
 # ---------- not a bat, undo, exports ----------
@@ -367,6 +367,133 @@ def test_only_our_own_page_may_talk_to_listen():
     finally:
         srv.shutdown(); srv.server_close()
     assert "ok" in second.open(str(d), 1, False)                    # the first window is gone
+
+
+# ---------- found by an independent review of 0.6 ----------
+
+def wait(app):
+    while app.state == "scanning":
+        threading.Event().wait(.02)
+    return app.survey
+
+
+def test_a_wrong_setting_on_rescan_costs_no_labels():
+    d = Path(tempfile.mkdtemp())
+    x, sr = sf.read(recording(d / "x.wav", [(.5, 60), (1.9, 90)]))
+    sf.write(d / "x.wav", x, sr // 10, subtype="PCM_16")
+    app = server.App()
+    app.open(str(d), 10, False); wait(app).label([0, 1], "Myotis muricola")
+    assert "error" in app.open(str(d), 1, False)          # another factor without a rescan: say so, change nothing
+    app.open(str(d), None, True); assert [p["label"] for p in wait(app).passes] == ["Myotis muricola"] * 2 and app.survey.time_expansion == 10
+    app.open(str(d), 1, True); assert not wait(app).passes and len(app.survey.lost) == 2 and "0 of your 2" in app.survey.notice
+    app.open(str(d), 10, True); assert [p["label"] for p in wait(app).passes] == ["Myotis muricola"] * 2 and not app.survey.lost
+
+
+def test_labels_follow_a_recording_into_another_folder():
+    d = folder(("a.wav", dict(bats=[(.5, 50)])))
+    scan(d).label([0], "Myotis muricola")
+    (d / "Site A").mkdir(); (d / "a.wav").rename(d / "Site A" / "a.wav")
+    s = engine.Survey(d); s.scan(progress=lambda m: None, again=True)
+    assert [(p["file"].replace("\\", "/"), p["label"]) for p in s.passes] == [("Site A/a.wav", "Myotis muricola")]
+
+
+def test_requests_for_another_survey_are_refused_and_ports_are_not_shared():
+    a, b = folder(("a.wav", dict(bats=[(.5, 50)]))), folder(("b.wav", dict(bats=[(.5, 50)])))
+    scan(a); scan(b)
+    app = server.App(); srv = server.serve(app, 0); threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        app.open(str(a), None, False); old = wait(app).id
+        app.open(str(b), None, False); wait(app)
+        req = urllib.request.Request(f"http://127.0.0.1:{app.port}/api/label", json.dumps({"survey": old, "passes": [0], "label": "Myotis"}).encode(), {"Content-Type": "application/json"})
+        try:
+            urllib.request.urlopen(req, timeout=20); raise AssertionError("was accepted")
+        except urllib.error.HTTPError as e:
+            assert e.code == 409
+        assert app.survey.passes[0]["label"] is None
+        try:
+            server.serve(server.App(), app.port).server_close(); raise AssertionError("two servers on one port")
+        except OSError:
+            pass
+        second = server.App(); second.port = 1
+        with app.lock:                                    # the first window is busy learning
+            assert "already open" in second.open(str(b), None, False)["error"]
+    finally:
+        srv.shutdown(); srv.server_close()
+
+
+def test_two_quick_clicks_are_one_scan():
+    d = folder(*[(f"{i}.wav", dict(bats=[(.5, 50)])) for i in range(4)])
+    app, got = server.App(), []
+    t = [threading.Thread(target=lambda: got.append(app.open(str(d), None, False))) for _ in range(3)]
+    [x.start() for x in t]; [x.join() for x in t]
+    assert sum("ok" in g for g in got) == 1 and len(wait(app).passes) == 4
+
+
+def test_a_save_that_fails_halfway_leaves_the_old_survey():
+    d = folder(("a.wav", dict(bats=[(.5, 50)])))
+    scan(d).label([0], "Myotis muricola")
+    recording(d / "b.wav", [(.5, 90)])
+    real, s = engine._write, engine.Survey(d)
+
+    def full(path, fill, keep=None):
+        if path.name == "survey.json":
+            raise OSError(28, "No space left on device")
+        return real(path, fill, keep)
+    engine._write = full
+    try:
+        s.scan(progress=lambda m: None); raise AssertionError("should have failed")
+    except OSError:
+        pass
+    finally:
+        engine._write = real
+    s = engine.Survey(d)
+    assert [p["label"] for p in s.passes] == ["Myotis muricola"] and s.pending() == ["b.wav"]
+    s.scan(progress=lambda m: None); assert len(s.passes) == 2 and len(engine.Survey(d).emb) == 2
+    next((d / ".wildward").glob("embeddings*.npy")).write_bytes(b"broken")   # and when a file is damaged, a rescan still knows the labels
+    app = server.App(); assert "error" in app.open(str(d), None, False)
+    assert "ok" in app.open(str(d), None, True) and [p["label"] for p in wait(app).passes] == ["Myotis muricola", None]
+
+
+def test_a_copy_that_was_not_finished_is_tried_again():
+    d = folder(("a.wav", dict(bats=[(.5, 50)])))
+    whole = recording(d / "b.wav", [(.5, 60)]).read_bytes()
+    (d / "b.wav").write_bytes(b"RIFF")
+    s = scan(d); assert [k["file"] for k in s.skipped] == ["b.wav"] and not engine.Survey(d).pending()
+    (d / "b.wav").write_bytes(whole)
+    s = engine.Survey(d); assert s.pending() == ["b.wav"]
+    s.scan(progress=lambda m: None); assert len(s.passes) == 2 and not s.skipped
+    recording(d / "a.wav", [(.5, 90)], seconds=4); assert engine.Survey(d).changed() == 1
+
+
+def test_exports_count_right():
+    d = folder(("River/20261024_110000.wav", dict(bats=[(.5, 50)])), ("Cave/20261024_190000.wav", dict(bats=[(.5, 90)])), ("nodate.wav", dict(bats=[(.5, 60)])))
+    s = scan(d)
+    for m in ("River/20261024_110000.wav", "Cave/20261024_190000.wav"):
+        s.files_meta[str(Path(m))] = {"serial": "SN1"}
+    s.set_context(None, {"clock_h": 7})                    # 11:00 UTC is 18:00 there: the same night
+    rows = [(r["site"], r["night"], r["recordings"]) for r in report.activity_rows(s)]
+    assert rows == [("", "unknown", 1), ("Cave · SN1", "2026-10-24", 1), ("River · SN1", "2026-10-24", 1)], rows
+    ids = {Path(p["file"]).parts[0]: p["id"] for p in s.passes}
+    s.label([ids["River"]], "Myotis sp."); s.label([ids["Cave"]], "C bat call")
+    out = report.export(s); import csv
+    occ = list(csv.DictReader(open(out["occurrences"], encoding="utf8")))
+    assert [(o["scientificName"], o["taxonRank"]) for o in occ] == [("Myotis", "genus")] and out["left_out"] == ["C bat call"]
+
+
+def test_the_file_knows_its_own_time_expansion():
+    import struct
+    d = folder(("a.wav", dict(bats=[(.5, 60)])))
+    raw, text = (d / "a.wav").read_bytes(), b"GUANO|Version: 1.0\nTE: 1 \n"
+    raw += b"guan" + struct.pack("<I", len(text)) + text + (b"\0" if len(text) % 2 else b"")
+    (d / "a.wav").write_bytes(raw[:4] + struct.pack("<I", len(raw) - 8) + raw[8:])
+    s = scan(d, 10); assert abs(f_chars(s)[0] - 60) < 1.5 and s.te_for("a.wav") == 1
+
+
+def test_names():
+    c = names.clean
+    assert [c(x) for x in (" insects ", "Myotis sp.", "Myotis spp", "Myotis  muricola", "")] == [names.NOT_A_BAT, "Myotis", "Myotis", "Myotis muricola", None]
+    good = ("Myotis", "Myotis muricola", "Myotis cf. muricola", "Rhinolophus affinis superans"); bad = ("C bat call", "myotis muricola", "Unknown (not in library)", names.NOT_A_BAT, "SP2", "Bat 1", "Myotis A", "")
+    assert all(map(names.scientific, good)) and not any(map(names.scientific, bad))
 
 
 if __name__ == "__main__":

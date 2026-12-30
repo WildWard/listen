@@ -189,12 +189,19 @@ def pass_windows(x: np.ndarray, p: Pass, max_windows: int = 3, offset: float = 0
     return out
 
 
-def audio_files(folder: Path) -> tuple[list[Path], list[Path]]:
-    """(recordings Listen can read, other sound files) in a folder and its sub-folders, without Listen's own output."""
+def audio_files(folder: Path) -> tuple[list[Path], list[tuple[Path, str]]]:
+    """(recordings Listen can read, [(other sound file, why it can't be read)]) in a folder and its sub-folders,
+    without Listen's own output."""
     ours, other = [], []
     for p in sorted(Path(folder).rglob("*")):
         ext = p.suffix.lower()
-        if (ext in AUDIO_EXT or ext in OTHER_AUDIO) and not p.name.startswith("._") \
-                and not OWN_FOLDERS & set(p.relative_to(folder).parts[:-1]) and p.is_file():
-            (ours if ext in AUDIO_EXT else other).append(p)
+        if (ext not in AUDIO_EXT and ext not in OTHER_AUDIO) or p.name.startswith("._") or OWN_FOLDERS & set(p.relative_to(folder).parts[:-1]):
+            continue
+        if not p.is_file():
+            if len(str(p)) >= 250:   # Windows hides such files from most programs
+                other.append((p, "the path is too long for Windows. Move the survey to a folder with a shorter name."))
+        elif ext in AUDIO_EXT:
+            ours.append(p)
+        else:
+            other.append((p, f"{ext} files cannot be read yet. Save them as WAV or FLAC."))
     return ours, other

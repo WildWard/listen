@@ -3,10 +3,12 @@ import json
 import mimetypes
 import os
 import re
+import socket
 import subprocess
 import sys
 import threading
 import traceback
+import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -28,44 +30,61 @@ class App:
         self.progress_now: dict | None = None
         self.port = 0
         self.claimed: Path | None = None
+        self.opening = threading.Lock()
 
     def progress(self, msg: str) -> None:
         with self.lock:
             self.log = (self.log + [msg])[-50:]
 
-    def open(self, folder: str, te: int, rescan: bool) -> dict:
+    def open(self, folder: str, te: int | None, rescan: bool) -> dict:
+        """te None: what the survey was read with, or real time for a new one."""
         path = Path(folder).expanduser()
         if not folder or not path.is_dir():
             return {"error": f"Folder not found: {folder}"}
-        if self.state == "scanning":
-            return {"error": "A scan is already running."}
-        if other := self._open_elsewhere(path):
-            return {"error": f"This survey is already open in another WildWard Listen window ({other}). Close it there first."}
-        try:
-            survey = Survey(path, te)
-        except ValueError as e:
-            if not rescan:
-                return {"error": str(e)}
-            raise
-        left = survey.unfinished()
-        again = rescan or not survey.passes or bool(left and left.get("again"))
-        if again:   # a fresh scan uses what the user picked now; an unfinished one goes on as it was started
-            survey.time_expansion = te if rescan or not left else int(left.get("te") or te)
-        news = [] if again else survey.pending()
-        self._release()
-        self.survey, self.progress_now = survey, None
-        self._claim(path)
-        if not again and not news and not left:
-            self.state, self.log = "ready", [f"Opened saved results for {path}"]
-            return {"ok": True}
-        self.state = "scanning"
-        self.log = [f"Scanning {path}"] if again else [f"{len(news)} new recordings found, scanning only those"]
+        with self.opening:   # two quick clicks must not start two scans
+            if self.state == "scanning":
+                return {"error": "A scan is already running."}
+            if other := self._open_elsewhere(path):
+                return {"error": f"This survey is already open in another WildWard Listen window ({other}). Close it there first."}
+            try:
+                survey = Survey(path, te or 1)
+            except ValueError as e:
+                if not rescan:
+                    return {"error": str(e)}
+                survey = Survey(path, te or 1, labels_only=True)
+            left, saved = survey.unfinished(), survey.time_expansion
+            if te and te != saved and (survey.passes or survey.lost) and not rescan:
+                return {"error": f"This survey was read as {'real time' if saved == 1 else f'time-expanded {saved}x'}. "
+                                 "To change that, tick \"Read every recording again\": your labels are kept."}
+            again = rescan or not survey.passes or bool(left and left.get("again"))
+            if again:   # what the user picked now; an unfinished scan goes on as it was started unless they picked something else
+                te = te or (int(left["te"]) if left and left.get("te") else saved)
+            news = [] if again else survey.pending()
+            with self.lock:   # labels still being saved in the survey that is open now go first
+                self._release()
+                self.survey, self.progress_now = survey, None
+            self._claim(path)
+            if not again and not news and not left and not survey.relearn:
+                self.state, self.log = "ready", [f"Opened saved results for {path}"]
+                if n := survey.changed():
+                    survey.notice = survey.notice or f"{n} recordings have changed since they were read. Read every recording again to update them; your labels are kept."
+                return {"ok": True}
+            self.state = "scanning"
+            self.log = [f"Scanning {path}"] if again else [f"{len(news)} new recordings found, scanning only those"] if news or left else [f"Opening {path}"]
 
         def run():
             try:
-                survey.scan(progress=self.progress, again=again, report=self._report)
+                if survey.relearn:   # the library changed, or this version measures calls differently
+                    self.progress(f"Learning species from {survey.reference_path}")
+                    try:
+                        survey.set_reference(Path(survey.reference_path), survey.reference_te, progress=self.progress, save=False)
+                    except Exception as e:
+                        self.progress(f"Reference library failed: {e}")
+                    survey.relearn = False
+                if again or news or left:
+                    survey.scan(progress=self.progress, again=again, report=self._report, te=te if again else None)
                 if survey.stop:   # what was there before is still on disk, untouched
-                    fresh = Survey(path, te)
+                    fresh = Survey(path, te or 1)
                     self.survey = fresh if fresh.passes else None
                     self.progress("Scan stopped. Open the folder again and it goes on where it was.")
                     self.state = "ready" if fresh.passes else "error"
@@ -91,13 +110,20 @@ class App:
     def _open_elsewhere(self, path: Path) -> str | None:
         try:
             port = int(json.loads((path / ".wildward" / "open.json").read_text(encoding="utf8"))["port"])
-            if port == self.port:
-                return None
-            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/status", timeout=1.5) as r:
+        except (OSError, ValueError, KeyError, TypeError):
+            return None   # no note
+        if port == self.port:
+            return None
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/status", timeout=4) as r:
                 there = json.loads(r.read()).get("folder")
             return f"127.0.0.1:{port}" if there and Path(there).resolve() == path.resolve() else None
-        except (OSError, ValueError, KeyError, TypeError):
-            return None   # no note, or nobody answers there any more
+        except (TimeoutError, socket.timeout):
+            return f"127.0.0.1:{port}"   # somebody is there and busy
+        except urllib.error.URLError as e:
+            return f"127.0.0.1:{port}" if isinstance(e.reason, (TimeoutError, socket.timeout)) else None
+        except (OSError, ValueError):
+            return None   # nobody answers there any more
 
     def _claim(self, path: Path) -> None:
         try:
@@ -119,6 +145,7 @@ class App:
         if path is not None and not path.is_dir():
             return {"error": f"Folder not found: {folder}"}
         survey = self.survey
+        self.progress_now = None   # that bar belonged to the last scan
         self.state, self.log = "scanning", [f"Learning species from {path}" if path else "Removing reference library"]
 
         def run():
@@ -141,6 +168,7 @@ class App:
         if path is not None and not path.is_dir():
             return {"error": f"Folder not found: {folder}"}
         survey = self.survey
+        self.progress_now = None   # that bar belonged to the last scan
         self.state, self.log = "scanning", ["Asking BSG-BAT for a second opinion" if path else "Removing the second opinion"]
 
         def run():
@@ -155,9 +183,9 @@ class App:
         return {"ok": True}
 
     def status(self) -> dict:
-        with self.lock:
-            return {"state": self.state, "log": self.log[-8:], "progress": self.progress_now if self.state == "scanning" else None,
-                    "folder": str(self.survey.folder) if self.survey else None}
+        # no lock: this has to answer at once, also while a label is being learned
+        return {"state": self.state, "log": self.log[-8:], "progress": self.progress_now if self.state == "scanning" else None,
+                "folder": str(self.survey.folder) if self.survey else None}
 
 
 def make_handler(app: App):
@@ -185,6 +213,8 @@ def make_handler(app: App):
             if ok and self.command == "POST":
                 ok = (self.headers.get("Content-Type") or "").split(";")[0].strip() == "application/json"
             if not ok:
+                if self.command == "POST":   # read what was sent, or the sender sees a broken connection instead of the answer
+                    self.rfile.read(min(int(self.headers.get("Content-Length") or 0), 1 << 20))
                 self._json({"error": "not allowed"}, 403)
             return ok
 
@@ -205,9 +235,12 @@ def make_handler(app: App):
         def do_POST(self):
             self._safely(self._post)
 
-        def _ready(self) -> bool:
+        def _ready(self, body: dict | None = None) -> bool:
             if app.state != "ready" or not app.survey:
                 self._json({"error": "No survey is ready yet.", "status": app.status()}, 409)
+                return False
+            if body and body.get("survey") not in (None, app.survey.id):   # a page that still shows the one before
+                self._json({"error": "Another survey was opened in the meantime. This page shows the old one: reload it."}, 409)
                 return False
             return True
 
@@ -226,7 +259,10 @@ def make_handler(app: App):
             if self.path == "/api/status":
                 return self._json(app.status())
             if self.path == "/api/survey":
-                return self._ready() and self._json(app.survey.summary())
+                if not self._ready():
+                    return
+                with app.lock:
+                    return self._json(app.survey.summary())
             if self.path.startswith("/big/") and app.survey:
                 try:
                     pid = int(Path(self.path[len("/big/"):]).stem)
@@ -246,7 +282,7 @@ def make_handler(app: App):
             n = int(self.headers.get("Content-Length", 0))
             body = json.loads(self.rfile.read(n) or b"{}")
             if self.path == "/api/open":
-                res = app.open(str(body.get("folder", "")), int(body.get("te") or 1), bool(body.get("rescan")))
+                res = app.open(str(body.get("folder", "")), int(body["te"]) if body.get("te") else None, bool(body.get("rescan")))
                 return self._json(res, 400 if "error" in res else 200)
             if self.path == "/api/stop":
                 return self._json(app.stop())
@@ -257,7 +293,7 @@ def make_handler(app: App):
                 res = app.second_opinion(str(body.get("folder") or ""))
                 return self._json(res, 400 if "error" in res else 200)
             if self.path == "/api/label":
-                if not self._ready():
+                if not self._ready(body):
                     return
                 ids = [int(i) for i in body.get("passes", []) if 0 <= int(i) < len(app.survey.passes)]
                 with app.lock:   # one retrain at a time: quick review sends labels back to back
@@ -265,15 +301,18 @@ def make_handler(app: App):
                     app.survey.label(ids, body.get("label"), labels if labels and len(labels) == len(ids) else None)
                     return self._json(app.survey.summary())
             if self.path == "/api/context":
-                if not self._ready():
+                if not self._ready(body):
                     return
                 with app.lock:
                     app.survey.set_context(body.get("site") or None, body.get("context") or {})
                     return self._json(app.survey.summary())
             if self.path == "/api/export":
-                return self._ready() and self._json(report.export(app.survey))
+                if not self._ready(body):
+                    return
+                with app.lock:
+                    return self._json(report.export(app.survey))
             if self.path == "/api/open_results":   # show the results folder in Explorer or Finder
-                if not self._ready():
+                if not self._ready(body):
                     return
                 folder = app.survey.results
                 if not folder.is_dir():
@@ -284,7 +323,7 @@ def make_handler(app: App):
                     subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", str(folder)])
                 return self._json({"ok": True})
             if self.path == "/api/export_guano":   # separate from Export: this one copies recordings
-                if not self._ready():
+                if not self._ready(body):
                     return
                 with app.lock:
                     return self._json(guano.export_labelled(app.survey))
@@ -293,8 +332,13 @@ def make_handler(app: App):
     return Handler
 
 
+class Server(ThreadingHTTPServer):
+    # On Windows "reuse" lets two programs share one port, and the first one gets all the requests
+    allow_reuse_address = sys.platform != "win32"
+
+
 def serve(app: App, port: int = 8790) -> ThreadingHTTPServer:
-    server = ThreadingHTTPServer(("127.0.0.1", port), make_handler(app))
+    server = Server(("127.0.0.1", port), make_handler(app))
     app.port = server.server_address[1]
     if app.survey:
         app._claim(app.survey.folder)

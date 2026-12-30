@@ -37,20 +37,39 @@ def _te_for(folder: Path, default: int) -> int:
         return default
 
 
-def build(library: Path, time_expansion: int = 1, progress=print, max_passes_per_file: int = 3) -> dict:
-    """Embed the loudest passes of every reference recording. Returns {'X', 'y', 'files', 'species'}."""
+def _signature(library: Path, time_expansion: int) -> str:
+    return json.dumps([[d.name, _te_for(d, time_expansion), [[p.name, p.stat().st_size, int(p.stat().st_mtime)] for p in _recordings(d)]]
+                       for d in _species_dirs(library)] + [VERSION])
+
+
+def _species_dirs(library: Path) -> list[Path]:
+    return sorted(d for d in library.iterdir() if d.is_dir() and not d.name.startswith("."))
+
+
+def cached(library: Path, time_expansion: int = 1) -> dict | None:
+    """What was learned from this library before, if nothing in it has changed since."""
     library = Path(library)
-    species_dirs = sorted(d for d in library.iterdir() if d.is_dir() and not d.name.startswith("."))
-    signature = json.dumps([[d.name, _te_for(d, time_expansion), [[p.name, p.stat().st_size, int(p.stat().st_mtime)] for p in _recordings(d)]]
-                            for d in species_dirs] + [VERSION])
+    try:
+        signature = _signature(library, time_expansion)
+    except OSError:
+        return None
     for cache in _cache_places(library):
         try:
             z = np.load(cache, allow_pickle=False)
             if str(z["signature"]) == signature:
-                progress(f"Reference library loaded from cache: {len(set(z['y']))} species")
                 return {"X": z["X"], "F": z["F"], "y": z["y"], "files": z["files"], "species": sorted(set(z["y"].tolist()))}
         except (OSError, ValueError, KeyError):
             continue
+    return None
+
+
+def build(library: Path, time_expansion: int = 1, progress=print, max_passes_per_file: int = 3) -> dict:
+    """Embed the loudest passes of every reference recording. Returns {'X', 'y', 'files', 'species'}."""
+    library = Path(library)
+    if known := cached(library, time_expansion):
+        progress(f"Reference library loaded from cache: {len(known['species'])} species")
+        return known
+    species_dirs, signature = _species_dirs(library), _signature(library, time_expansion)
     X, labels, files, feats, skipped, n_windows = [], [], [], [], 0, 0
     for d in species_dirs:
         te, windows, owner = _te_for(d, time_expansion), [], []

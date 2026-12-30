@@ -3,8 +3,8 @@
 ## 0.6.0 (30 December 2026)
 
 **Your work is safe now**
-- Scanning again keeps your labels (until 0.5 it deleted them), and a copy of the survey is kept first.
-- New recordings in a folder are found and added without touching the rest.
+- Scanning again keeps your labels (until 0.5 it deleted them). Labels that find no pass, because a setting was wrong for example, are kept and tried again next time. A copy of the survey is made first.
+- New recordings in a folder are found and added without touching the rest. A file that was still being copied is tried again.
 - Saving can no longer destroy a survey when the computer crashes or the disk is full.
 - A scan that was stopped or crashed goes on where it was. There is a Stop button, a progress bar and the time left.
 - The same survey cannot be open in two windows, where one would overwrite the other.
@@ -15,17 +15,20 @@
 - Bats with a constant tone: the characteristic frequency is now that tone. Before, it could come from the sweep after it.
 
 **New**
-- FLAC files, all channels of a recording, whole-night files. Other sound files are listed as skipped instead of being ignored.
+- FLAC files, all channels of a recording, whole-night files. Files that could not be read are listed, with the reason, in the app and in the report.
 - "Not a bat": left out of all counts and exports, and learned.
 - Undo (Ctrl+Z), clearer group labelling, one click to agree with a group's suggestion.
 - `activity.csv`: passes per site, night and species with the recording effort. Results now go to a visible folder, `WildWard results`.
 - A wrong time-expansion setting can be corrected. Detector clocks on UTC can be shifted to local time.
 - The review screens in Indonesian, Malay, Vietnamese, Thai and Filipino, which had been missing.
+- Scans keep their speed when the window is in the background (Windows).
 - The installer tries the app out and only then says it is done.
 - A new look, and optional second opinion from BSG-BAT for European bats.
 
 **Fixed**
-- Dates: the day a file was copied is no longer exported as the day a bat was recorded.
+- Dates: the day a file was copied is no longer exported as the day a bat was recorded. In `activity.csv` such nights are called "unknown".
+- One detector used at two places counts as two sites when the recordings are in two sub-folders.
+- `occurrences.csv` only takes labels written like a scientific name. In `passes.csv`, `cluster` is now `group` and has the number you see on the screen.
 - Other web pages can no longer send commands to the running app.
 - An export with one file open in Excel writes the others and says which one to close.
 

@@ -26,6 +26,11 @@ def night_of(iso: str) -> str:
     return (datetime.fromisoformat(iso) - timedelta(hours=12)).date().isoformat()
 
 
+def which_night(iso: str | None, source: str | None) -> str:
+    """The date a file was copied says nothing about the night it was recorded."""
+    return night_of(iso) if iso and source != "file date" else "unknown"
+
+
 def shown_species(p: dict) -> str:
     return p["label"] or (f'{p["genus"]} sp.' if p.get("genus") else p["suggestion"]) or ""
 
@@ -36,8 +41,9 @@ def passes_table(survey: Survey) -> Path:
         m, tm, ctx, meta = p.get("measures") or {}, p.get("time") or {}, survey.context_for(p["file"]), survey.files_meta.get(p["file"], {})
         rows.append({"file": p["file"], "start_s": p["start"], "end_s": p["end"], "peak_khz": p["peak_khz"],
                      "species": shown_species(p), "reviewed": "yes" if p["label"] else "no",
-                     "confidence": "" if p["label"] else (p["confidence"] or ""), "cluster": p["cluster"],
-                     "time": tm.get("iso") or "", "time_from": tm.get("source") or "", "night": night_of(tm["iso"]) if tm.get("iso") else "",
+                     "confidence": "" if p["label"] else (p.get("genus_confidence") if p.get("genus") else p["confidence"]) or "",
+                     "group": (p["cluster"] or 0) + 1,   # as on the screen
+                     "time": tm.get("iso") or "", "time_from": tm.get("source") or "", "night": which_night(tm.get("iso"), tm.get("source")),
                      "site": survey.site_of(p["file"]) or "", "latitude": meta.get("lat", ""), "longitude": meta.get("lon", ""),
                      "channel": p.get("channel", 0) + 1, "call_shape": m.get("shape", ""),
                      "f_char_khz": m.get("f_char_khz", ""), "duration_ms": m.get("duration_ms", ""),
@@ -69,17 +75,18 @@ ACTIVITY_FIELDS = ["site", "night", "species", "reviewed_passes", "suggested_pas
 def activity_rows(survey: Survey) -> list[dict]:
     """Passes per site, night and species, next to how much was recorded: what a survey report needs. A night with
     recordings and no bats gets a row too. Passes marked as not a bat are left out."""
-    effort, seen = {}, {}
+    effort, seen, shift = {}, {}, float(survey.context.get("survey", {}).get("clock_h") or 0)
     for rel, info in survey.files.items():
         if info.get("start"):
-            key = (survey.site_of(rel) or "", night_of(info["start"]))
+            start = (datetime.fromisoformat(info["start"]) + timedelta(hours=shift)).isoformat()   # the same clock as the passes
+            key = (survey.site_of(rel) or "", which_night(start, info.get("source")))
             e = effort.setdefault(key, [0, 0.0])
             e[0], e[1] = e[0] + 1, e[1] + (info.get("seconds") or 0) / 60
     for p in survey.bat_passes():
         iso = (p.get("time") or {}).get("iso")
         if not iso or names.is_noise(p["suggestion"]) and not p["label"]:
             continue
-        r = seen.setdefault((survey.site_of(p["file"]) or "", night_of(iso)), {}).setdefault(shown_species(p) or "not identified", [0, 0, set()])
+        r = seen.setdefault((survey.site_of(p["file"]) or "", which_night(iso, p["time"].get("source"))), {}).setdefault(shown_species(p) or "not identified", [0, 0, set()])
         r[0 if p["label"] else 1] += 1
         r[2].add(iso[:16])
     rows = []
@@ -105,6 +112,7 @@ def export(survey: Survey) -> dict:
             got = make(survey)
             if key == "occurrences":
                 got, out["n_occurrences"] = got
+                out["left_out"] = sorted({p["label"] for p in survey.passes if names.is_taxon(p["label"]) and not names.scientific(p["label"])})
             out[key] = str(got) if isinstance(got, Path) else got
         except PermissionError as e:
             problems.append(f"{Path(e.filename or key).name} is open in another program. Close it there and export again.")
@@ -116,7 +124,8 @@ def export(survey: Survey) -> dict:
 def page(survey: Survey) -> Path:
     reviewed = Counter(p["label"] for p in survey.bat_passes() if p["label"])
     noise = len(survey.passes) - len(survey.bat_passes())
-    suggested = Counter(p["suggestion"] for p in survey.passes if not p["label"] and p["suggestion"])
+    guessed_noise = sum(1 for p in survey.passes if not p["label"] and names.is_noise(p["suggestion"]))
+    suggested = Counter(p["suggestion"] for p in survey.passes if not p["label"] and p["suggestion"] and not names.is_noise(p["suggestion"]))
     unknown = sum(1 for p in survey.passes if not p["label"] and not p["suggestion"])
     species = sorted(set(reviewed) | set(suggested))
     table = "".join(
@@ -154,21 +163,23 @@ def page(survey: Survey) -> Path:
         head = "".join(f"<th>{k.replace('_', ' ').capitalize()}</th>" for k in ACTIVITY_FIELDS)
         activity = (f"<h2>Activity per site and night</h2><p class='note'>A night runs from noon to noon. The whole table is in activity.csv"
                     + (f", the first 400 of {len(act)} rows are shown here" if len(act) > 400 else "") + f".</p><table><tr>{head}</tr>{cells}</table>")
+    skipped = ("<h2>Files that were not read</h2><ul>" + "".join(f"<li>{html.escape(k['file'])}: {html.escape(k['reason'])}</li>" for k in survey.skipped[:300])
+               + (f"<li>and {len(survey.skipped) - 300} more</li>" if len(survey.skipped) > 300 else "") + "</ul>") if survey.skipped else ""
     text = f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Survey report</title>
 <style>body{{font:16px/1.5 system-ui,sans-serif;max-width:960px;margin:40px auto;padding:0 16px;color:#12201a}}
 h1{{margin:0 0 4px}}table{{border-collapse:collapse;width:100%;margin:16px 0}}td,th{{border-bottom:1px solid #ddd;padding:8px;text-align:left}}
 .note{{color:#56645c;font-size:13px}}</style></head><body>
 <h1>Bat survey report</h1>
 <p class="note">{html.escape(str(survey.folder))} · generated {datetime.now():%Y-%m-%d %H:%M} with WildWard Listen</p>
-<p><b>{len(survey.bat_passes())}</b> bat passes in <b>{files}</b> recordings. <b>{sum(reviewed.values())}</b> reviewed by an expert,
-<b>{sum(suggested.values())}</b> suggested by the model and not yet reviewed, <b>{unknown}</b> unidentified.{f" Another {noise} were marked as not a bat." if noise else ""}</p>
+<p><b>{len(survey.bat_passes()) - guessed_noise}</b> bat passes in <b>{files}</b> recordings. <b>{sum(reviewed.values())}</b> reviewed by an expert,
+<b>{sum(suggested.values())}</b> suggested by the model and not yet reviewed, <b>{unknown}</b> unidentified.{f" Another {noise} were marked as not a bat." if noise else ""}{f" {guessed_noise} more are probably not bats and nobody has checked them yet." if guessed_noise else ""}</p>
 {cond_note}
 {odd_note}
 {wind_note}
 <table><tr><th>Species</th><th>Reviewed passes</th><th>Suggested, unreviewed</th></tr>{table}</table>
 {activity}
 <p class="note">Suggestions come from a classifier trained on this survey's own reviewed passes. Treat unreviewed
-suggestions as leads, not identifications. Skipped files: {len(survey.skipped)}.</p></body></html>"""
+suggestions as leads, not identifications.</p>{skipped}</body></html>"""
     path = survey.results / "report.html"
     path.write_text(text, encoding="utf8")
     return path
@@ -187,7 +198,7 @@ def darwin_core(survey: Survey) -> tuple[Path, int]:
     rows = []
     for p in survey.passes:
         name = p["label"]
-        if not names.is_taxon(name):
+        if not names.scientific(name):
             continue
         meta = survey.files_meta.get(p["file"], {})
         ctx = survey.context_for(p["file"])
