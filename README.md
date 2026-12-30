@@ -4,7 +4,7 @@
 
 ![Quick review in WildWard Listen: a spectrogram of bat calls, the suggested species below it, and one button to confirm](docs/quick-review.jpg)
 
-*Quick review. Recordings by Neil M. Furey on ChiroVox, CC BY 4.0.*
+*Quick review of a horseshoe bat, Rhinolophus affinis. Recording by Neil M. Furey (ChiroVox A005152), CC BY 4.0.*
 
 Point it at a folder of recordings. It finds the bat passes, measures every call, puts passes that sound alike together and suggests a species. **You decide.** Every answer teaches it, on your computer and nowhere else.
 
@@ -66,10 +66,8 @@ All of this comes from library recordings: short, clean and identified. Expect l
 
 | Test | Result |
 |---|---|
-| Species, at sites kept out of the training (49 species, at most 15 recordings each) | **63%** right species, 82% right genus |
-| The same species with all sites mixed | 83% and 90%. This number flatters: the model has heard the place before |
-| Sites far from every training site (5 km or more) | about 53% right species |
-| Answering only the half it is surest about, new sites | 82% right species, 98% right genus |
+| Places it knows (47 species, at most 15 recordings each) | **82%** right species, 92% right genus |
+| New places, 5 km or more from every place it learned from | **45%** right species, **81%** right genus. Guessing would give 2% |
 | Free-flying bats, trained on calls recorded mostly in the hand (28 recordings) | **4%** right species. Build your library from the way you survey |
 | Horseshoe, leaf-nosed and trident bats whose constant tone is recognised | **316 of 336** recordings (horseshoe bats 157 of 160); 1 of 236 other bats is taken for one. The rule was made on these same recordings |
 
