@@ -8,11 +8,13 @@ What goes in, and what does not:
   * A species tag only where a person identified the pass. Listen's own suggestions are left out.
   * The species tag goes on the clip and on the calls of the main bat in it, not on echoes or a second bat.
   * Reviewed passes arrive in Whombat as completed tasks, the rest as open tasks with the call boxes drawn.
+  * Times are on the clock of the tables, with the hours the user adds to the detector's clock.
+  * A recording that can no longer be opened is left out and named; the others are written all the same.
 Ids are derived from the survey name, file and time, so exporting twice gives the same ids.
 """
 import json
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import soundfile as sf
@@ -37,10 +39,11 @@ def label_tag(label: str | None) -> tuple[str, str] | None:
     return ("species", label) if len(label.split()) >= 2 else ("genus", label)
 
 
-def build(survey) -> tuple[dict, dict]:
-    """(dataset, annotation project) as plain dictionaries in AOEF."""
+def build(survey) -> tuple[dict, dict, list[str]]:
+    """(dataset, annotation project) as plain dictionaries in AOEF, and the recordings that can no longer be opened."""
     name = survey.folder.name
     now = datetime.now().isoformat(timespec="seconds")
+    shift = timedelta(hours=float(survey.context.get("survey", {}).get("clock_h") or 0))
     tags: dict[tuple[str, str], int] = {}
 
     def tag_id(kv: tuple[str, str]) -> int:
@@ -51,7 +54,11 @@ def build(survey) -> tuple[dict, dict]:
         rel = p["file"]
         posix = Path(rel).as_posix()
         if rel not in recordings:
-            info, te = sf.info(survey.folder / rel), survey.te_for(rel)
+            try:
+                info, te = sf.info(survey.folder / rel), survey.te_for(rel)
+            except (OSError, RuntimeError):   # moved, deleted or damaged since the scan
+                recordings[rel] = None
+                continue
             rec = {"uuid": _id(name, "recording", posix), "path": posix,
                    # as soundevent defines them: the real duration and sample rate, not the slowed file's
                    "duration": round(info.frames / info.samplerate / te, 6), "channels": info.channels,
@@ -60,11 +67,14 @@ def build(survey) -> tuple[dict, dict]:
                 rec["time_expansion"] = float(te)
             meta = survey.files_meta.get(rel, {})
             if meta.get("time"):
-                rec["date"], rec["time"] = meta["time"][:10], meta["time"][11:19]
+                t = (datetime.fromisoformat(meta["time"]) + shift).isoformat()
+                rec["date"], rec["time"] = t[:10], t[11:19]
             if "lat" in meta:
                 rec["latitude"], rec["longitude"] = meta["lat"], meta["lon"]
             recordings[rel] = rec
         rec = recordings[rel]
+        if rec is None:
+            continue
         start, end = max(0.0, float(p["start"])), min(float(p["end"]), rec["duration"])
         if end <= start:   # a pass that lies outside its recording (wrong time-expansion setting): nothing valid to write
             continue
@@ -100,7 +110,7 @@ def build(survey) -> tuple[dict, dict]:
 
     tag_list = [{"id": i, "key": k, "value": v} for (k, v), i in sorted(tags.items(), key=lambda kv: kv[1])]
     used = {c["recording"] for c in clips}
-    recs = [r for r in recordings.values() if r["uuid"] in used]
+    recs = [r for r in recordings.values() if r and r["uuid"] in used]
     made = f"Made by WildWard Listen {__version__} from the survey folder '{name}'."
     dataset = {"version": AOEF_VERSION, "created_on": now,
                "data": {"collection_type": "dataset", "uuid": _id(name, "dataset"), "name": name,
@@ -117,11 +127,11 @@ def build(survey) -> tuple[dict, dict]:
                         "created_on": now, "tags": tag_list, "project_tags": [t["id"] for t in tag_list],
                         "recordings": recs, "clips": clips, "sound_events": events,
                         "sound_event_annotations": event_notes, "clip_annotations": clip_notes, "tasks": tasks}}
-    return dataset, project
+    return dataset, project, [rel for rel, r in recordings.items() if r is None]
 
 
 def export(survey) -> dict:
-    dataset, project = build(survey)
+    dataset, project, gone = build(survey)
     survey.results.mkdir(exist_ok=True)
     d_path, p_path = survey.results / "whombat_dataset.json", survey.results / "whombat_annotations.json"
     d_path.write_text(json.dumps(dataset, ensure_ascii=False, indent=1), encoding="utf8")
@@ -129,4 +139,4 @@ def export(survey) -> dict:
     data = project["data"]
     return {"dataset": str(d_path), "annotations": str(p_path), "recordings": len(data["recordings"]),
             "clips": len(data["clips"]), "sound_events": len(data["sound_events"]),
-            "tagged_clips": sum(1 for c in data["clip_annotations"] if c.get("tags"))}
+            "tagged_clips": sum(1 for c in data["clip_annotations"] if c.get("tags")), "gone": gone}

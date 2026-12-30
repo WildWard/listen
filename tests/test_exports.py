@@ -1,8 +1,10 @@
-"""Tests for the GUANO writer and the Whombat export. They make their own small WAV files, no recordings needed.
+"""Tests for the exports: tables, Darwin Core, GUANO copies, Whombat. They make their own small WAV files, no recordings needed.
 
 Run with:  python -m pytest tests      or      python tests/test_exports.py
 """
+import csv
 import json
+import re
 import struct
 import sys
 import tempfile
@@ -14,7 +16,7 @@ import soundfile as sf
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from listen import guano, metadata, whombat  # noqa: E402
+from listen import engine, guano, metadata, names, report, whombat  # noqa: E402
 from listen.engine import Survey  # noqa: E402
 
 SR = 384_000
@@ -59,6 +61,17 @@ def survey_with(folder: Path, passes: list[dict], te: int = 1) -> Survey:
     s.passes = [{"id": i, "label": None, "suggestion": None, "confidence": None, "cluster": 0, "calls": []} | p
                 for i, p in enumerate(passes)]
     return s
+
+
+def bat(file: str, start: float = 0.0, **more) -> dict:
+    """A pass with everything a scan writes down about it."""
+    return {"file": file, "start": start, "end": start + 0.2, "peak_khz": 45.0, "channel": 0, "measures": {"f_char_khz": 45.0, "n_calls": 5, "shape": "FM"},
+            "time": {"iso": "2026-10-24T21:30:00", "hour": 21, "source": "filename"}} | more
+
+
+def table(path) -> list[dict]:
+    with open(path, encoding="utf-8-sig", newline="") as f:
+        return list(csv.DictReader(f))
 
 
 CALLS = [{"t_start": 0.010, "duration_ms": 4.0, "f_min_khz": 40.0, "f_max_khz": 80.0, "main_bat": "yes"},
@@ -138,7 +151,7 @@ def test_never_writes_over_the_original():
 
 def test_only_identified_recordings_are_exported():
     d = Path(tempfile.mkdtemp())
-    for name in ("one.wav", "site/two.wav", "three.wav", "four.wav"):
+    for name in ("one.wav", "site/two.wav", "three.wav", "four.wav", "five.wav"):
         make_wav(d / name, guano_text=EXISTING if name == "one.wav" else None)
     s = survey_with(d, [
         {"file": "one.wav", "start": 0.0, "end": 0.2, "label": "Myotis myotis"},
@@ -149,12 +162,14 @@ def test_only_identified_recordings_are_exported():
         {"file": str(Path("site") / "two.wav"), "start": 0.0, "end": 0.2, "label": "Barbastella barbastellus"},
         {"file": "three.wav", "start": 0.0, "end": 0.2, "suggestion": "Myotis myotis", "confidence": 0.95},
         {"file": "four.wav", "start": 0.0, "end": 0.2, "label": "Unknown bat"},
+        {"file": "five.wav", "start": 0.0, "end": 0.2, "label": "Plecotus austriacus"},
+        {"file": "five.wav", "start": 0.2, "end": 0.4, "label": "Hypsugo savii"},
     ])
     s.context = {"survey": {"habitat": "edge", "method": "hand release", "height_m": 2.0}, "sites": {}}
     res = guano.export_labelled(s)
-    assert res["files"] == 2 and not res["skipped"]
+    assert res["files"] == 3 and not res["skipped"]
     out = d / "WildWard results" / "GUANO copies"
-    assert sorted(p.relative_to(out).as_posix() for p in out.rglob("*.wav")) == ["one.wav", "site/two.wav"]
+    assert sorted(p.relative_to(out).as_posix() for p in out.rglob("*.wav")) == ["five.wav", "one.wav", "site/two.wav"]
     one = guano.read_fields(out / "one.wav")
     assert one["Species Manual ID"] == "Myotis myotis, Nyctalus noctula"     # the dominant species first
     assert one["Species Auto ID"] == "Eptesicus serotinus"                  # only confident suggestions, unreviewed passes
@@ -163,6 +178,96 @@ def test_only_identified_recordings_are_exported():
     assert one["WildWard|Passes"] == "5" and one["WildWard|Reviewed Passes"] == "3"
     two = guano.read_fields(out / "site" / "two.wav")
     assert two["Original Filename"] == "two.wav" and "Species Auto ID" not in two
+
+
+def test_a_guess_is_only_written_when_listen_had_a_choice():
+    """With a few known species every call is forced into one of them, so the page shows no percentages below five."""
+    d = Path(tempfile.mkdtemp())
+    known = ["Myotis myotis", "Nyctalus noctula", "Barbastella barbastellus", "Plecotus auritus", "Hypsugo savii"]
+    s = survey_with(d, [bat("a.wav", 0.01 * i, label=x) for i, x in enumerate(known)] + [bat("a.wav", 0.3, suggestion="Nyctalus noctula", confidence=0.95)])
+    guess, auto = s.passes[-1], lambda: guano.fields_for(s, "a.wav", {}).get("Species Auto ID")
+    assert auto() == "Nyctalus noctula"
+    for flag in ("misfit", "unusual"):                                       # Listen itself says: the frequency does not fit
+        guess[flag] = {"f_khz": 130.0}; assert auto() is None, flag
+        guess[flag] = None
+    s.passes[0]["label"] = "Unknown (not in library)"; assert auto() is None  # four species
+
+
+MOTH = b"Recorded at 18:30:00 24/10/2026 (UTC) by AudioMoth 24E144085F256B7C"
+
+
+def test_every_export_has_the_same_clock():
+    """'Hours to add to the detector's clock' counts for the copies and for Whombat as it does for the tables."""
+    d, files = Path(tempfile.mkdtemp()), ("moth.wav", "zulu.wav", "wrong.wav")
+    make_wav(d / "moth.wav"); add_chunks(d / "moth.wav", [chunk(b"LIST", b"INFO" + chunk(b"ICMT", MOTH))])     # UTC, says its comment
+    make_wav(d / "zulu.wav", guano_text="GUANO|Version: 1.0\nTimestamp: 2026-10-24T18:30:00Z")                 # UTC, says its GUANO
+    make_wav(d / "wrong.wav", guano_text="GUANO|Version: 1.0\nTimestamp: 2026-10-24T18:30:00")                 # a clock that was set wrong
+    s = survey_with(d, [bat(f, label="Myotis myotis") for f in files])
+    s.files_meta, s.emb = {f: metadata.read(d / f) for f in files}, np.zeros((3, 1536), np.float32)
+
+    def written(hours):
+        s.set_context(None, {"clock_h": hours})
+        out = Path(guano.export_labelled(s)["folder"])
+        return [guano.read_fields(out / f) for f in files], {(r["date"], r["time"]) for r in whombat.build(s)[1]["data"]["recordings"]}
+
+    copies, clock = written(0)
+    assert [c["Timestamp"] for c in copies] == ["2026-10-24T18:30:00Z", "2026-10-24T18:30:00Z", "2026-10-24T18:30:00"], copies
+    assert clock == {("2026-10-24", "18:30:00")} and not any("WildWard|Detector Timestamp" in c for c in copies)
+    copies, clock = written(7)
+    assert [c["Timestamp"] for c in copies] == ["2026-10-25T01:30:00+07:00", "2026-10-25T01:30:00+07:00", "2026-10-25T01:30:00"], copies
+    assert clock == {("2026-10-25", "01:30:00")}
+    assert [c.get("WildWard|Detector Timestamp") for c in copies] == [None, "2026-10-24T18:30:00Z", "2026-10-24T18:30:00"]   # nothing is lost
+    assert written(-3.5)[0][0]["Timestamp"] == "2026-10-24T15:00:00-03:30"
+
+
+def test_a_copy_goes_when_its_name_is_taken_back():
+    d = Path(tempfile.mkdtemp())
+    files = ["noise.wav", str(Path("site") / "cleared.wav"), "named.wav", "last.wav", "own.wav", "M00001.wav"]
+    for f in files:
+        make_wav(d / f)
+    s = survey_with(d, [bat(f, label="Myotis myotis") for f in files])
+    res = guano.export_labelled(s); out = Path(res["folder"])
+    assert res["files"] == 6 and res["removed"] == 0
+    s.passes[0]["label"] = "Not a bat"
+    for p in s.passes[1:]:
+        p["label"] = p["label"] if p["file"] == "named.wav" else None
+    (d / "last.wav").unlink()                                                # now the copy is all that is left of it
+    make_wav(d / "M00001.wav", seconds=0.7)                                  # here too: the next memory card has the same file names
+    make_wav(out / "own.wav")                                                # a file of the user's own, without Listen's mark
+    (out / "mine").mkdir(); (out / "mine" / "noise.wav").write_bytes((out / "noise.wav").read_bytes())      # a copy the user put away
+    res = guano.export_labelled(s)
+    assert res["files"] == 1 and res["removed"] == 2 and not res["skipped"], res
+    assert sorted(p.relative_to(out).as_posix() for p in out.rglob("*.wav")) == ["M00001.wav", "last.wav", "mine/noise.wav", "named.wav", "own.wav"]
+    assert all((d / f).exists() for f in files if f != "last.wav") and guano.export_labelled(s)["removed"] == 0
+
+
+# ---------- names and tables ----------
+
+def test_a_genus_has_one_name_in_every_table():
+    d = Path(tempfile.mkdtemp()); make_wav(d / "a.wav")
+    unsure = {"suggestion": "Myotis muricola", "confidence": 0.41, "genus": "Myotis", "genus_confidence": 0.93}      # sure of the genus only
+    s = survey_with(d, [bat("a.wav", 0.0, label="Myotis", calls=CALLS[:1]), bat("a.wav", 0.1, calls=CALLS[:1], **unsure), bat("a.wav", 0.2, **unsure)])
+    out = report.export(s); assert not out["problems"], out["problems"]
+    assert [r["species"] for r in table(out["csv"])] == ["Myotis sp."] * 3 and [r["species"] for r in table(out["calls"])] == ["Myotis sp."] * 2
+    assert [(r["species"], r["reviewed_passes"], r["suggested_passes"]) for r in table(out["activity"])] == [("Myotis sp.", "1", "2")]
+    page = Path(out["report"]).read_text(encoding="utf8")
+    assert re.findall(r"<tr><td><i>(.*?)</i></td><td>(\d+)</td><td>(\d+)</td></tr>", page) == [("Myotis sp.", "1", "2")] and "muricola" not in page
+    assert [(r["scientificName"], r["taxonRank"]) for r in table(out["occurrences"])] == [("Myotis", "genus")]      # databases want the plain name
+
+
+def test_only_names_of_bats_go_to_other_databases():
+    good = {"Myotis": "genus", "Myotis cf. muricola": "species", "Rhinolophus affinis superans": "subspecies", "Ia io": "species", "Chaerephon plicatus": "species"}
+    bad = ["Bat", "Feeding buzz", "Horseshoe bat", "Not sure", "Novonycteris asiatica", "Vespertilionidae"]
+    d = Path(tempfile.mkdtemp()); make_wav(d / "a.wav")
+    s = survey_with(d, [bat("a.wav", 0.01 * i, label=x) for i, x in enumerate([*good, *bad])])
+    s.reference = {"species": ["Novonycteris asiatica"], "y": []}            # written like a bat and in the user's own library, but in no list
+    out = report.export(s); assert not out["problems"], out["problems"]
+    assert {r["scientificName"]: r["taxonRank"] for r in table(out["occurrences"])} == good
+    assert out["left_out"] == bad                                            # and the export page says so
+    tags = json.loads(Path(out["whombat"]["annotations"]).read_text(encoding="utf8"))["data"]["tags"]
+    assert {t["value"] for t in tags} == set(good)
+    # every bat the program itself knows by name is in the list
+    assert all(map(names.is_bat_genus, engine.OPEN_AIR_GENERA)) and all(names.scientific(x) for r in engine.REGIONS.values() for x in r["species"])
 
 
 # ---------- Whombat ----------
@@ -179,7 +284,7 @@ def project_for(te: int = 1):
         {"file": "b.wav", "start": 0.2, "end": 0.9, "label": "Unknown bat", "calls": CALLS[:1]},
     ], te)
     s.files_meta = {a: metadata.read(d / a)}
-    return s, whombat.build(s)
+    return s, whombat.build(s)[:2]
 
 
 def test_whombat_references_all_resolve():
@@ -241,7 +346,7 @@ def test_whombat_only_a_persons_labels_become_tags():
 
 def test_whombat_same_ids_every_time_and_time_expansion():
     s, (d1, p1) = project_for()
-    d2, p2 = whombat.build(s)
+    d2, p2 = whombat.build(s)[:2]
     strip = lambda o: json.dumps({k: v for k, v in o["data"].items() if k != "created_on"}, sort_keys=True)
     assert strip(p1) == strip(p2) and strip(d1) == strip(d2)
     s10, (_, p10) = project_for(te=10)
@@ -280,6 +385,16 @@ def test_export_writes_both_files():
     dataset = json.loads(Path(res["dataset"]).read_text(encoding="utf8"))
     assert res["recordings"] == 2 and res["clips"] == 4 and res["tagged_clips"] == 2 and res["sound_events"] == 5
     assert project["data"]["name"].endswith("(WildWard Listen)") and dataset["data"]["name"] == s.folder.name
+
+
+def test_whombat_goes_on_without_a_recording_that_is_gone():
+    d = Path(tempfile.mkdtemp()); there = ["a.wav", *(f"gone {i}.wav" for i in range(7))]
+    make_wav(d / "a.wav"); (d / "gone 0.wav").write_bytes(b"RIFF")            # one is damaged, the others were moved or deleted since the scan
+    s = survey_with(d, [bat(f, label="Myotis myotis") for f in there])
+    out = report.export(s)
+    assert out["whombat"]["recordings"] == out["whombat"]["clips"] == 1 and Path(out["whombat"]["annotations"]).exists()
+    assert out["problems"] == ["Not in the Whombat files, because they can no longer be opened: gone 0.wav, gone 1.wav, gone 2.wav, gone 3.wav, gone 4.wav (+2)"]
+    s.passes = s.passes[:1]; assert not report.export(s)["problems"]
 
 
 if __name__ == "__main__":

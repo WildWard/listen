@@ -1,11 +1,15 @@
 """Labels that are not a species or genus, and how to recognise them."""
 import re
+from pathlib import Path
 
 UNKNOWN = "Unknown (not in library)"
 NOT_A_BAT = "Not a bat"
 _NOISE_WORDS = {"not a bat", "no bat", "noise", "noises", "insect", "insects", "cricket", "crickets", "cicada", "cicadas", "katydid",
                 "katydids", "rain", "wind", "electronic noise", "electrical noise", "interference", "no id noise", "nem denevér", "zaj",
                 "rovar", "eső"}
+# The genera of the world's bats. The file says where they come from; behind a name there may be a remark.
+_BAT_GENERA = {line.split()[0] for line in (Path(__file__).parent / "bat_genera.txt").read_text(encoding="utf8").splitlines()
+               if line.strip() and not line.startswith("#")}
 
 
 def clean(label: str | None) -> str | None:
@@ -31,7 +35,12 @@ def genus(label: str) -> str:
     return label.split()[0] if is_taxon(label) else label
 
 
+def is_bat_genus(name: str | None) -> bool:
+    """True for a genus of bats, not for a word that only looks like one ("Horseshoe", "Vespertilionidae")."""
+    return name in _BAT_GENERA
+
+
 def scientific(label: str | None) -> bool:
-    """True when a label is written like a scientific name: Myotis, Myotis muricola, Myotis cf. muricola.
-    Only these go into files for other databases; "C bat call" or "myotis" stay in the survey."""
-    return is_taxon(label) and bool(re.fullmatch(r"[A-Z][a-zë]+(?: (?:cf\. |aff\. )?[a-zë-]{3,}){0,2}", label))
+    """True when a label is the scientific name of a bat: Myotis, Myotis muricola, Myotis cf. muricola, Ia io.
+    Only these go into files for other databases; "Horseshoe bat", "Not sure" or "myotis" stay in the survey."""
+    return is_taxon(label) and is_bat_genus(label.split(" ")[0]) and bool(re.fullmatch(r"[A-Z][a-z]+(?: (?:cf\. |aff\. )?(?:[a-zë-]{3,}|io)){0,2}", label))

@@ -32,7 +32,9 @@ def which_night(iso: str | None, source: str | None) -> str:
 
 
 def shown_species(p: dict) -> str:
-    return p["label"] or (f'{p["genus"]} sp.' if p.get("genus") else p["suggestion"]) or ""
+    """What the tables and the report call a pass. A genus is always "Myotis sp.", whether a person or Listen named it."""
+    name = p["label"] or p.get("genus") or p["suggestion"] or ""
+    return f"{name} sp." if names.is_bat_genus(name) else name
 
 
 def passes_table(survey: Survey) -> Path:
@@ -113,6 +115,9 @@ def export(survey: Survey) -> dict:
             if key == "occurrences":
                 got, out["n_occurrences"] = got
                 out["left_out"] = sorted({p["label"] for p in survey.passes if names.is_taxon(p["label"]) and not names.scientific(p["label"])})
+            if key == "whombat" and (gone := got["gone"]):
+                more = f" (+{len(gone) - 5})" if len(gone) > 5 else ""
+                problems.append(f"Not in the Whombat files, because they can no longer be opened: {', '.join(gone[:5])}{more}")
             out[key] = str(got) if isinstance(got, Path) else got
         except PermissionError as e:
             problems.append(f"{Path(e.filename or key).name} is open in another program. Close it there and export again.")
@@ -122,10 +127,10 @@ def export(survey: Survey) -> dict:
 
 
 def page(survey: Survey) -> Path:
-    reviewed = Counter(p["label"] for p in survey.bat_passes() if p["label"])
+    reviewed = Counter(shown_species(p) for p in survey.bat_passes() if p["label"])
     noise = len(survey.passes) - len(survey.bat_passes())
     guessed_noise = sum(1 for p in survey.passes if not p["label"] and names.is_noise(p["suggestion"]))
-    suggested = Counter(p["suggestion"] for p in survey.passes if not p["label"] and p["suggestion"] and not names.is_noise(p["suggestion"]))
+    suggested = Counter(shown_species(p) for p in survey.passes if not p["label"] and p["suggestion"] and not names.is_noise(p["suggestion"]))
     unknown = sum(1 for p in survey.passes if not p["label"] and not p["suggestion"])
     species = sorted(set(reviewed) | set(suggested))
     table = "".join(
@@ -193,7 +198,7 @@ DWC_FIELDS = ["occurrenceID", "basisOfRecord", "eventDate", "scientificName", "t
 
 def darwin_core(survey: Survey) -> tuple[Path, int]:
     """occurrences.csv in Darwin Core, the standard GBIF and most biodiversity databases import.
-    One row per pass a person has reviewed, if the label is a species or genus name. Model suggestions are left out on
+    One row per pass a person has reviewed, if the label is the scientific name of a bat. Model suggestions are left out on
     purpose: databases should only receive identifications a person has checked."""
     rows = []
     for p in survey.passes:
@@ -210,7 +215,7 @@ def darwin_core(survey: Survey) -> tuple[Path, int]:
             # the date a file was last changed is not a date of observation, so it never goes out as one
             "eventDate": (p.get("time") or {}).get("iso") or "" if (p.get("time") or {}).get("source") != "file date" else "",
             "scientificName": name,
-            "taxonRank": "species" if len(name.split()) >= 2 else "genus",
+            "taxonRank": ("genus", "species", "subspecies")[sum(not w.endswith(".") for w in name.split()) - 1],   # "cf." is not a name
             "kingdom": "Animalia", "phylum": "Chordata", "class": "Mammalia", "order": "Chiroptera",
             "decimalLatitude": meta.get("lat", ""), "decimalLongitude": meta.get("lon", ""),
             "geodeticDatum": "WGS84" if "lat" in meta else "",

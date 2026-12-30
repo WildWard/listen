@@ -6,18 +6,24 @@ reviewed recording becomes a documented reference call that any GUANO-aware prog
 
 Rules kept here:
   * The original recording is never changed. A copy is written, with the audio bytes copied as they are.
-  * Every field already in the file is kept, including fields this program does not know.
+  * Every field already in the file is kept, including fields this program does not know. When the user says the detector's
+    clock was off, the copy gets the right time and the detector's own stays next to it.
   * Every other chunk of the WAV file (for example AudioMoth's comment) is kept.
+  * When the user takes a name back, the next export removes the copy that carries it, unless the copy is all that is left.
 """
+import hashlib
 import os
 import struct
 from collections import Counter
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from . import __version__, names
 
 VERSION_KEY = "GUANO|Version"
 MULTILINE = {"Note"}                      # fields whose line breaks are written as the two characters \n
+OURS = "WildWard|Software"                # the mark that tells Listen's own copies from other files
+ENOUGH_SPECIES = 5                        # with fewer known species every call is forced into one of them; the page hides percentages then
 MAX_RIFF = 0xFFFFFFFF
 _BLOCK = 1 << 20
 
@@ -131,27 +137,55 @@ def write_copy(src: Path, dst: Path, updates: dict[str, str | None]) -> dict[str
     return parse(block.decode("utf8"))
 
 
+def _sound(path: Path) -> bytes:
+    """A fingerprint of the audio in a WAV file, whatever else the file says."""
+    h = hashlib.blake2b()
+    with open(path, "rb") as f:
+        for cid, start, n in _layout(f, os.path.getsize(path)):
+            if cid == b"data":
+                f.seek(start)
+                while buf := f.read(min(_BLOCK, n)):
+                    h.update(buf)
+                    n -= len(buf)
+    return h.digest()
+
+
 def _by_count(names) -> str:
     """Names joined the GUANO way: comma-separated, the most frequent (the dominant species) first."""
     return ", ".join(n for n, _ in sorted(Counter(names).items(), key=lambda kv: (-kv[1], kv[0])))
 
 
+def _timestamp(iso: str, utc: bool, hours: float) -> str:
+    """The start of a recording as GUANO wants it: local time with its distance from UTC, when that is known. For a detector on UTC
+    it is what the user adds to the clock; as long as nobody has said how much that is, the time stays UTC, marked with a Z."""
+    t = datetime.fromisoformat(iso)
+    if not utc:
+        return (t + timedelta(hours=hours)).isoformat()
+    if not hours:
+        return t.isoformat() + "Z"
+    return t.replace(tzinfo=timezone.utc).astimezone(timezone(timedelta(minutes=round(60 * hours)))).isoformat()
+
+
 def fields_for(survey, rel: str, existing: dict[str, str], sure: float = 0.7) -> dict[str, str] | None:
     """The GUANO fields Listen adds to one recording, or None when no pass in it has been identified by a person.
-    Fields the detector already wrote (time, position, device) are left as they are."""
+    Fields the detector already wrote (time, position, device) are left as they are, except a time the user has corrected."""
     passes = [p for p in survey.passes if p["file"] == rel]
     manual = [p["label"] for p in passes if names.is_taxon(p["label"])]
     if not manual:
         return None
     auto = [p["suggestion"] for p in passes
-            if not p["label"] and names.is_taxon(p.get("suggestion")) and (p.get("confidence") or 0) >= sure]
+            if not p["label"] and names.is_taxon(p.get("suggestion")) and (p.get("confidence") or 0) >= sure
+            and not p.get("misfit") and not p.get("unusual")]   # there Listen itself says: the frequency does not fit
     meta = survey.files_meta.get(rel, {})
+    hours = float(survey.context.get("survey", {}).get("clock_h") or 0)   # what the user adds to the detector's clock
     ctx = survey.context_for(rel)
     up = {"Species Manual ID": _by_count(manual)}
-    if auto:
+    if auto and sum(map(names.is_taxon, survey.known_species())) >= ENOUGH_SPECIES:
         up["Species Auto ID"] = _by_count(auto)
-    if "Timestamp" not in existing and meta.get("time"):
-        up["Timestamp"] = meta["time"]
+    if meta.get("time") and (hours or "Timestamp" not in existing):
+        up["Timestamp"] = _timestamp(meta["time"], bool(meta.get("utc")), hours)
+        if "Timestamp" in existing:
+            up["WildWard|Detector Timestamp"] = existing["Timestamp"]
     if "Loc Position" not in existing and "lat" in meta:
         up["Loc Position"] = f"{meta['lat']:.6f} {meta['lon']:.6f}"
     if "TE" not in existing and survey.te_for(rel) != 1:
@@ -163,7 +197,7 @@ def fields_for(survey, rel: str, existing: dict[str, str], sure: float = 0.7) ->
         tag = ctx["method"].replace(" ", "-")
         if tag not in tags:
             up["Tags"] = ", ".join(tags + [tag])
-    up["WildWard|Software"] = f"WildWard Listen {__version__}"
+    up[OURS] = f"WildWard Listen {__version__}"
     up["WildWard|Passes"] = str(len(passes))
     up["WildWard|Reviewed Passes"] = str(sum(1 for p in passes if p["label"]))
     for key, name in (("habitat", "Habitat"), ("method", "Recording Method"), ("height_m", "Microphone Height m")):
@@ -175,22 +209,32 @@ def fields_for(survey, rel: str, existing: dict[str, str], sure: float = 0.7) ->
 def export_labelled(survey) -> dict:
     """Copies of every recording with at least one identified pass, into <survey>/WildWard results/GUANO copies/, with the
     identification written as GUANO. Recordings nobody has reviewed are left out: a model's guess alone
-    should not travel inside a file as if it were an identification."""
+    should not travel inside a file as if it were an identification. A copy from an earlier export whose name was taken back
+    is removed, if it is Listen's own and the original still holds the same sound: the copy must never be all that is left."""
     out_dir = survey.results / "GUANO copies"
     written, skipped = [], []
-    for rel in sorted({p["file"] for p in survey.passes}):
+    named = {p["file"] for p in survey.passes if names.is_taxon(p["label"])}
+    for rel in sorted(named):
         src = survey.folder / rel
-        if not any(p["file"] == rel and names.is_taxon(p["label"]) for p in survey.passes):
-            continue
         if src.suffix.lower() != ".wav":
             skipped.append({"file": rel, "reason": "GUANO lives inside WAV files, so there is no copy of this one"})
             continue
         try:
-            up = fields_for(survey, rel, read_fields(src))
-            if up is None:
-                continue
-            write_copy(src, out_dir / rel, up)
+            write_copy(src, out_dir / rel, fields_for(survey, rel, read_fields(src)))
             written.append(rel)
         except (OSError, ValueError) as e:
             skipped.append({"file": rel, "reason": str(e)})
-    return {"folder": str(out_dir), "files": len(written), "skipped": skipped}
+    removed = 0
+    for rel in sorted(({p["file"] for p in survey.passes} | set(survey.files)) - named):
+        copy, src = out_dir / rel, survey.folder / rel
+        if not copy.is_file() or not src.is_file():
+            continue
+        try:
+            if OURS in read_fields(copy) and _sound(copy) == _sound(src):
+                copy.unlink()
+                removed += 1
+        except ValueError:   # not a WAV file, so not a copy of ours
+            continue
+        except OSError as e:
+            skipped.append({"file": rel, "reason": str(e)})
+    return {"folder": str(out_dir), "files": len(written), "skipped": skipped, "removed": removed}
