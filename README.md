@@ -85,7 +85,7 @@ The table comes from library recordings: short, clean and identified, nearly all
 | Horseshoe, leaf-nosed and trident bats whose constant tone is recognised | **316 of 336** recordings (horseshoe bats 156 of 160); 4 of 236 other bats are taken for one. The rule was made on these same recordings |
 
 **First real evenings:** 45 hours from three oil palm plantation sites in Jambi, Sumatra, recorded by Kevin Darras and colleagues ([2021](https://doi.org/10.1002/ece3.8356), CC BY).
-- Listen found **97%** of the 3,357 bats that experts had marked, at the right frequency. More than half of all the passes it finds there carry no mark. We looked at 100 of those: 82 are insects or noise, 14 look like bats nobody marked, 4 are unclear.
+- Listen found **97%** of the 3,357 bat passes that experts had marked, at the right frequency. More than half of all the passes it finds there carry no mark. We looked at 100 of those: 82 are insects or noise, 14 look like bats nobody marked, 4 are unclear.
 - After ten named passes of each kind from two sites it sorted the third site right in **70%** of the cases. A plain rule on the call frequency does that just as well (73%).
 - After 25 answers it ranks a bat above something else in **88%** of the cases, the best simple rule in 82%.
 
@@ -112,6 +112,6 @@ One person, Antal Kiss, a developer and not a bat biologist, with AI coding assi
 
 ## Licence and credits
 
-MIT licence. [Perch 2.0](https://www.kaggle.com/models/google/bird-vocalization-classifier) by Google DeepMind (downloaded by the installer, not included). Using a bird model on slowed-down bat calls is not our idea: [BattyBirdNET](https://github.com/rdz-oss/BattyBirdNET-Analyzer) did something similar before. The network definition of BSG-BAT is copied into `listen/second_opinion.py` (bsg-bat team, University of Helsinki, CC BY 4.0). Test recordings: Görföl T. et al. (2022) *ChiroVox: a public library of bat calls*, PeerJ 10:e12445, used for non-commercial research and not redistributed. First real evenings: Kevin Darras, Ellena Yusti, Ilham and colleagues (Darras et al. 2021, CC BY). List of bat genera: Simmons N.B. & Cirranello A.L. (2026), [Bat Species of the World](https://batnames.org), version 1.11. Fonts: Outfit, Figtree, Newsreader (SIL Open Font License).
+MIT licence. [Perch 2.0](https://www.kaggle.com/models/google/bird-vocalization-classifier) by Google DeepMind (downloaded by the installer, not included). Using a bird model on slowed-down bat calls is not our idea: [BattyBirdNET](https://github.com/rdz-oss/BattyBirdNET-Analyzer) did something similar before. The network definition of BSG-BAT is copied into `listen/second_opinion.py` (bsg-bat team, University of Helsinki, CC BY 4.0). Test recordings: Görföl T. et al. (2022) *ChiroVox: a public library of bat calls*, PeerJ 10:e12445, used for non-commercial research and not redistributed. First real evenings: recordings by Kevin Darras, identifications by Ellena Yusti, Ilham and Kevin Darras, checked by Joe Chun-Chia Huang (Darras et al. 2021, ecoSound-web collection 34, CC BY). List of bat genera: Simmons N.B. & Cirranello A.L. (2026), [Bat Species of the World](https://batnames.org), version 1.11. Fonts: Outfit, Figtree, Newsreader (SIL Open Font License).
 
 What changed between versions: [CHANGELOG.md](CHANGELOG.md).
