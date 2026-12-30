@@ -1,8 +1,9 @@
 """A reference library: identified recordings that teach Listen species before any review.
 
 Layout: one sub-folder per species (or genus), named exactly as it should appear,
-for example  My calls/Hipposideros larvatus/*.wav. Files may be real time or time-expanded;
-set the factor per library, or put a file named te.txt containing e.g. 16 in a species folder.
+for example  My calls/Hipposideros larvatus/*.wav. Files may be real time or time-expanded.
+Many say so themselves (GUANO, Wildlife Acoustics) and are read right. For the others set the factor
+per library, or put a file named te.txt containing e.g. 16 in a species folder.
 
 The library is embedded once and cached in <library>/.wildward-reference.npz, so loading
 it again is instant. Nothing leaves the computer.
@@ -14,10 +15,10 @@ from pathlib import Path
 
 import numpy as np
 
-from . import calls as callmod, detect, embed, names
+from . import calls as callmod, detect, embed, metadata, names
 
 CACHE = ".wildward-reference.npz"
-VERSION = "v7"     # raise when calls are measured differently, so libraries are learned again
+VERSION = "v8"     # raise when calls are measured differently, so libraries are learned again
 
 
 def _cache_places(library: Path) -> list[Path]:
@@ -76,7 +77,7 @@ def build(library: Path, time_expansion: int = 1, progress=print, max_passes_per
         te, windows, owner = _te_for(d, time_expansion), [], []
         for f in _recordings(d):
             try:
-                rec = detect.Recording(f, te)
+                rec = detect.Recording(f, detect.slowed(f, metadata.read(f).get("time_expansion"), te))
                 found = sorted(detect.find_in(rec, f.name), key=lambda p: -p.snr_db)[:max_passes_per_file]
                 for p in found:
                     offset = max(0.0, p.start - 0.6)

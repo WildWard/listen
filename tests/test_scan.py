@@ -519,6 +519,44 @@ def test_the_file_knows_its_own_time_expansion():
     s = scan(d, 10); assert abs(f_chars(s)[0] - 60) < 1.5 and s.te_for("a.wav") == 1
 
 
+def wamd(path: Path, **fields) -> Path:
+    """Adds the chunk Wildlife Acoustics writes: number, length, content."""
+    import struct
+    kinds = dict(model=1, serial=2, time=5, gps=6, te=15)
+    body = b"\x00\x00\x02\x00\x00\x00\x01\x00" + b"".join(struct.pack("<HI", kinds[k], len(v)) + v for k, v in fields.items()) + b"\xff\xff\x04\x00\x00\x00\0\0\0\0"
+    raw = path.read_bytes() + b"wamd" + struct.pack("<I", len(body)) + body + (b"\0" if len(body) % 2 else b"")
+    path.write_bytes(raw[:4] + struct.pack("<I", len(raw) - 8) + raw[8:])
+    return path
+
+
+def test_recordings_saved_slowed_down_are_noticed():
+    d, lib = Path(tempfile.mkdtemp()), Path(tempfile.mkdtemp())
+    slow = recording(d / "slow.wav", bats=[(.5, 60)]); x, sr = sf.read(slow)                  # the same sound, saved 16 times slower
+    sf.write(slow, x, sr // 16, subtype="PCM_16"); wamd(slow, te=b"\x10\x00", time=b"2015-08-22 09:27:06.423")
+    recording(d / "real.wav", bats=[(.5, 60)])
+    odd = wamd(recording(d / "odd.wav", bats=[(.5, 60)]), te=b"\x10\x00")                    # says 16 but plays at full speed: cannot be
+    s = scan(d); assert [round(f) for f in f_chars(s)] == [60, 60, 60], f_chars(s)
+    assert (s.te_for("slow.wav"), s.te_for("real.wav"), s.te_for("odd.wav")) == (16, 1, 1)
+    assert next(p for p in s.passes if p["file"] == "slow.wav")["time"]["iso"].startswith("2015-08-22T09:27:0")
+    for n, sp in (("slow.wav", "Bat a"), ("real.wav", "Bat a"), ("real.wav", "Bat b")):          # and in a reference library, side by side
+        (lib / sp).mkdir(exist_ok=True); shutil.copy(d / n, lib / sp / n)
+    r = reference.build(lib, progress=lambda m: None); assert len(r["y"]) == 3 and np.ptp(r["F"][:, :3], axis=0).max() < 2, r["F"][:, :3]
+
+
+def test_notes_of_wildlife_acoustics():
+    d = Path(tempfile.mkdtemp()); f = lambda n: recording(d / n, bats=[(.5, 60)])
+    m = metadata.read(wamd(f("a.wav"), model=b"SM4BAT-FS", serial=b"S4U01234", time=b"2024-03-01 21:15:00+07:00", gps=b"WGS84,4.05,S,114.8,E,30"))
+    assert m == {"format": "WAMD", "device": "SM4BAT-FS", "serial": "S4U01234", "time": "2024-03-01T21:15:00", "utc": False, "lat": -4.05, "lon": 114.8}, m
+    m = metadata.read(wamd(f("b.wav"), model=b"Echo Meter Touch 2 Pro", time=b"2018-07-07 19:36:51", gps=b"WGS84,-5.16,122.87,12"))
+    assert (m["lat"], m["lon"], m["time"], "utc" in m) == (-5.16, 122.87, "2018-07-07T19:36:51", False), m
+    m = metadata.read(wamd(f("c.wav"), time=b"2011-01-07 02:18:24-00:00", gps=b"WGS84,0.0,0.0,0.0")); assert "lat" not in m and "utc" not in m, m
+    assert metadata.read(wamd(f("d.wav"), time=b"soon", gps=b"WGS84", te=b"\x00\x00")) == {}
+    import struct
+    raw = (d / "a.wav").read_bytes(); text = b"GUANO|Version: 1.0\nMake: X\nModel: Y\nTimestamp: 2024-03-01T20:00:00\n"
+    (d / "a.wav").write_bytes(raw + b"guan" + struct.pack("<I", len(text)) + text + (b"\0" if len(text) % 2 else b""))
+    m = metadata.read(d / "a.wav"); assert (m["format"], m["device"], m["time"], m["lat"]) == ("GUANO", "X Y", "2024-03-01T20:00:00", -4.05), m
+
+
 def test_names():
     c = names.clean
     assert [c(x) for x in (" insects ", "Myotis sp.", "Myotis spp", "Myotis  muricola", "")] == [names.NOT_A_BAT, "Myotis", "Myotis", "Myotis muricola", None]

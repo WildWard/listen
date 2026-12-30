@@ -465,10 +465,10 @@ class Survey:
         """Everything Listen wants to know about one recording. The call windows for Perch go into windows."""
         path = self.folder / rel
         meta = metadata.read(path)
-        te = meta.get("time_expansion")   # the detector knows better than the menu, unless what it says cannot be
-        if not te or detect.sf.info(path).samplerate * te < detect.MIN_SR:
-            meta.pop("time_expansion", None)
-            te = self.time_expansion
+        says = meta.pop("time_expansion", None)   # the detector knows better than the menu, unless what it says cannot be
+        te = detect.slowed(path, says, self.time_expansion)
+        if te == says:
+            meta["time_expansion"] = te
         rec = detect.Recording(path, te)
         start = timestamps.recording_start(path, meta)
         out = {"file": rel, "meta": meta, "passes": [], "info": {"seconds": round(rec.duration, 2), "start": start[0], "source": start[1],

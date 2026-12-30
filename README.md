@@ -13,7 +13,7 @@ Point it at a folder of recordings. It finds the bat passes, measures every call
 ## What it does
 
 **Find and measure**
-- Reads WAV and FLAC, real time (192 kHz and up) or time-expanded, one or more microphones, short triggered files or whole nights. Zero-crossing files and the compressed formats of detector makers are not read.
+- Reads WAV and FLAC, real time (192 kHz and up) or time-expanded, one or more microphones, short triggered files or whole nights. Files that were saved slowed down are noticed when they say so themselves (GUANO, Echo Meter, Song Meter, Kaleidoscope). Zero-crossing files and the compressed formats of detector makers are not read.
 - Tried with files from Pettersson D500X, D1000X, M500 and M500-384, Echo Meter EM3+ and Echo Meter Touch 2 Pro. AudioMoth and other full-spectrum detectors should work too, but we have not had an AudioMoth file to try with this version.
 - Measures every call the way ecologists do: start, end, peak and characteristic frequency, duration, bandwidth, slope, shape (CF, CF-FM, FM, QCF).
 - Says the sound type before you label anything, for example "short constant tone, about 118 kHz, typical of leaf-nosed bats". A starting point, never an identification.
@@ -67,20 +67,25 @@ python -m venv .venv
 
 **The first suggestions** come once Listen knows two species. Name passes of two species yourself, or click *Reference library* and give it a folder of calls you have identified. It shows percentages once it knows five species.
 
-A **reference library** is a folder with one sub-folder per species, named as the species should appear: `My calls\Hipposideros larvatus\*.wav`. If a species' files are time-expanded, put a text file `te.txt` with `10` or `16` in its folder.
+A **reference library** is a folder with one sub-folder per species, named as the species should appear: `My calls\Hipposideros larvatus\*.wav`. If a species' files are time-expanded and do not say so themselves, put a text file `te.txt` with `10` or `16` in its folder.
 
 ## How well does it work?
 
-The table comes from library recordings: short, clean and identified, nearly all of caught bats. Expect less on a real night.
+The table comes from library recordings: short, clean and identified, nearly all of caught bats. Expect less on a real night. The first real evenings are below it.
 
 | Test | Result |
 |---|---|
 | Places it knows (47 species, at most 15 recordings each) | **82%** right species, 92% right genus |
 | New places, 5 km or more from every place it learned from (38 of those species could be tested) | **45%** right species, **81%** right genus. Guessing would give 2% for the species, always naming the commonest genus 31% |
+| A new place where **you have named three recordings of each species** (44 species, 11 places) | **82%** right at the first try, **94%** among the three it offers. After one recording of each: 69% and 88% |
+| The same, for bats you have not named there yet | 18% and 50%. Listen to every pass before you confirm |
 | Bats flying free (28 recordings), after training mostly on caught bats: in flight tents, on release, in the hand | **4%** right species. Build your library from the way you survey |
-| Horseshoe, leaf-nosed and trident bats whose constant tone is recognised | **316 of 336** recordings (horseshoe bats 157 of 160); 1 of 236 other bats is taken for one. The rule was made on these same recordings |
+| Horseshoe, leaf-nosed and trident bats whose constant tone is recognised | **316 of 336** recordings (horseshoe bats 156 of 160); 4 of 236 other bats are taken for one. The rule was made on these same recordings |
 
-**First real evenings:** 45 hours from three oil palm plantation sites in Jambi, Sumatra, recorded by Kevin Darras and colleagues ([2021](https://doi.org/10.1002/ece3.8356), CC BY): {T17}
+**First real evenings:** 45 hours from three oil palm plantation sites in Jambi, Sumatra, recorded by Kevin Darras and colleagues ([2021](https://doi.org/10.1002/ece3.8356), CC BY).
+- Listen found **97%** of the 3,357 bats that experts had marked, at the right frequency. More than half of all the passes it finds there carry no mark. We looked at 100 of those: 82 are insects or noise, 14 look like bats nobody marked, 4 are unclear.
+- After ten named passes of each kind from two sites it sorted the third site right in **70%** of the cases. A plain rule on the call frequency does that just as well (73%).
+- After 25 answers it ranks a bat above something else in **88%** of the cases, the best simple rule in 82%.
 
 How these were measured, and what failed: [batlab](https://github.com/WildWard/batlab), the public log of our tests. Only the constant tones are not in it yet. They are our own count on the 572 library recordings under 12 MB; a recording counts when at least half of its passes show the tone.
 
@@ -105,6 +110,6 @@ One person, Antal Kiss, a developer and not a bat biologist, with AI coding assi
 
 ## Licence and credits
 
-MIT licence. [Perch 2.0](https://www.kaggle.com/models/google/bird-vocalization-classifier) by Google DeepMind (downloaded by the installer, not included). Using a bird model on slowed-down bat calls is not our idea: [BattyBirdNET](https://github.com/rdz-oss/BattyBirdNET-Analyzer) did something similar before. The network definition of BSG-BAT is copied into `listen/second_opinion.py` (bsg-bat team, University of Helsinki, CC BY 4.0). Test recordings: Görföl T. et al. (2022) *ChiroVox: a public library of bat calls*, PeerJ 10:e12445, used for non-commercial research and not redistributed. Fonts: Outfit, Figtree, Newsreader (SIL Open Font License).
+MIT licence. [Perch 2.0](https://www.kaggle.com/models/google/bird-vocalization-classifier) by Google DeepMind (downloaded by the installer, not included). Using a bird model on slowed-down bat calls is not our idea: [BattyBirdNET](https://github.com/rdz-oss/BattyBirdNET-Analyzer) did something similar before. The network definition of BSG-BAT is copied into `listen/second_opinion.py` (bsg-bat team, University of Helsinki, CC BY 4.0). Test recordings: Görföl T. et al. (2022) *ChiroVox: a public library of bat calls*, PeerJ 10:e12445, used for non-commercial research and not redistributed. First real evenings: Kevin Darras, Ellena Yusti, Ilham and colleagues (Darras et al. 2021, CC BY). List of bat genera: Simmons N.B. & Cirranello A.L. (2026), [Bat Species of the World](https://batnames.org), version 1.11. Fonts: Outfit, Figtree, Newsreader (SIL Open Font License).
 
 What changed between versions: [CHANGELOG.md](CHANGELOG.md).

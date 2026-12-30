@@ -15,6 +15,7 @@ from scipy import signal
 
 SR = 384_000
 MIN_SR = 192_000          # below this the file can't hold most bat calls
+MAX_SR = 1_000_000        # and no detector records faster than this
 FRAME, HOP = 2048, 1024   # ~5.3 ms frames
 BAND = (15_000, 180_000)
 WINDOW = 160_000          # one Perch input: 0.417 s real time, 5 s once slowed 12x
@@ -102,6 +103,11 @@ class Recording:
             e = tonal_snr_db(x, self.real_sr)
             out.append(e if last else e[:per_block])
         return np.concatenate(out)
+
+
+def slowed(path: Path, says: int | None, default: int) -> int:
+    """How many times slower this file was saved: what the file says about itself if that can be true, else what the user set."""
+    return says if says and MIN_SR <= sf.info(path).samplerate * says <= MAX_SR else max(1, int(default or 1))
 
 
 def load(path: Path, time_expansion: int = 1, channel: int = 0) -> np.ndarray:
