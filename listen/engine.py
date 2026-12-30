@@ -56,6 +56,7 @@ def calibrated(raw: float, kind: str) -> float:
     return min(raw, float(np.interp(raw, xs, ys)))
 
 
+NAMED_HERE = 3.0     # a bat its user has already named in this survey is this many times more likely (batlab, Tests 22 and 23)
 SURE = 0.7           # name a species at 70%+ confidence; below that, fall back to a confident genus
 
 # Frequency check. A suggestion gets a "look twice" note when the pass's measured call frequency lies far
@@ -662,6 +663,10 @@ class Survey:
             self.flag_unusual()
             return
         proba = clf.predict_proba(own[[p["id"] for p in todo]])
+        here = np.isin(clf.classes_, list({p["label"] for p in labelled}))
+        if here.any() and not here.all():
+            proba = proba * np.where(here, NAMED_HERE, 1.0)
+            proba /= proba.sum(axis=1, keepdims=True)
         # genus of each class: the first word of a binomial; one-word labels (genus or "Unknown") stand alone
         genus_of = np.array([names.genus(str(c)) for c in clf.classes_])
         genera = np.unique(genus_of)
@@ -673,8 +678,13 @@ class Survey:
             n, k = dict(nothing), int(pr.argmax())
             n["misfit"] = self.frequency_mismatch(p, str(clf.classes_[k]), bands)
             n["suggestion"], n["confidence"] = str(clf.classes_[k]), round(calibrated(float(pr[k]), "species"), 3)
-            # runners-up for one-key review: the right answer is often second when the top guess is wrong
-            n["top"] = [[str(clf.classes_[j]), round(calibrated(float(pr[j]), "species"), 3)] for j in pr.argsort()[::-1][:3]]
+            # runners-up for one-key review: the right answer is often second when the top guess is wrong. The third place is kept
+            # for the likeliest bat that has not been named here yet, or a newcomer would never be offered.
+            order = pr.argsort()[::-1]
+            three, new_here = list(order[:3]), next((j for j in order if not here[j] and names.is_taxon(str(clf.classes_[j]))), None)
+            if here.any() and new_here is not None and new_here not in three:
+                three[-1] = new_here
+            n["top"] = [[str(clf.classes_[j]), round(calibrated(float(pr[j]), "species"), 3)] for j in three]
             # No clean call in it: insects, rain and far-away bats end up here, and the model can still sound certain.
             # Then there is no suggestion; the best guesses stay in "top" for whoever knows better.
             if names.is_taxon(n["suggestion"]) and ((p.get("measures") or {}).get("f_char_khz") is None or (p.get("sound") or {}).get("type") == "unclear"):

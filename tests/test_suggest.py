@@ -53,6 +53,21 @@ LIB = library({
 })
 
 
+def test_bats_named_here_come_first_and_a_newcomer_keeps_its_button():
+    between = (CENTRES["a"] + CENTRES["c"]) / 2                 # sounds like two species at once
+    lib = library({"Rhinolophus hipposideros": (CENTRES["a"], 100.0, True), "Barbastella barbastellus": (CENTRES["b"], 33.0, False),
+                   "Hipposideros larvatus": (CENTRES["c"], 100.0, True), "Rhinolophus affinis": (RNG.standard_normal(DIM), 74.0, True),
+                   "Myotis muricola": (RNG.standard_normal(DIM), 55.0, False)})
+    s = survey_with([(between, 100.0, True)] + [(CENTRES[k] + 0.05 * RNG.standard_normal(DIM), f, cf) for k, f, cf in (("c", 100.0, True), ("b", 33.0, False), ("a", 100.0, True))], lib)
+    before = dict(s.passes[0]["top"])
+    s.label([1], "Hipposideros larvatus")
+    after = s.passes[0]
+    assert after["suggestion"] == "Hipposideros larvatus" and after["confidence"] >= before.get("Hipposideros larvatus", 0)
+    s.label([2], "Barbastella barbastellus"); s.label([3], "Rhinolophus hipposideros")
+    offered = [t for t, _ in s.passes[0]["top"]]
+    assert len(offered) == 3 and any(t in ("Rhinolophus affinis", "Myotis muricola") for t in offered), offered    # not named here yet, still offered
+
+
 def test_a_pass_without_a_clean_call_gets_no_suggestion():
     s = survey_with([(CENTRES["a"] + 0.05 * RNG.standard_normal(DIM), 108.5, True)] * 2, LIB)
     clear = s.passes[0]["confidence"]
