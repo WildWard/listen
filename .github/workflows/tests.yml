@@ -21,4 +21,6 @@ jobs:
       - run: python tests/test_suggest.py
       - run: python tests/test_exports.py
       - run: python tests/test_scan.py
+      - run: python tests/test_second_opinion.py
+      - run: python tests/test_start.py
       - run: node tests/test_page.js

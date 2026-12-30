@@ -45,9 +45,11 @@ Point it at a folder of recordings. It finds the bat passes, measures every call
 2. Double-click **`Install WildWard Listen.bat`**. It sets up its own Python inside that folder, puts the sound model into your user folder and tries everything out on a test recording at the end. No admin rights. It needs internet once (about 1 GB) and 5 to 15 minutes.
 3. Double-click **WildWard Listen** on your desktop. From then on it works without internet.
 
+If you move the folder later, double-click `Install WildWard Listen.bat` once more. That repairs it, also without internet.
+
 Windows may warn that it does not know the publisher, because the app is not signed. If your computer runs *Smart App Control*, it can block the installation completely.
 
-To remove it, delete the folder, the desktop shortcut, and in your user folder `.cache\kagglehub\models\google\bird-vocalization-classifier` (the sound model, about 400 MB) and whatever starts with `.wildward-listen` (a small log).
+To remove it, delete the folder, the desktop shortcut, and in your user folder `.cache\kagglehub\models\google\bird-vocalization-classifier` (the sound model, about 400 MB) and whatever starts with `.wildward-listen` (a small log, and about 30 MB of the window's own files with your settings).
 
 **Mac** (M1 or newer): right-click `install-mac.command`, choose **Open**, then start `WildWard Listen.command`. Nobody has tried this on a real Mac yet.
 
@@ -102,7 +104,7 @@ For **Europe** there is a free classifier, [BSG-BAT](https://doi.org/10.5281/zen
 
 ## Your data stays yours
 
-Everything runs on your computer. No account, no upload, no tracking. The app talks only to itself, and refuses requests from web pages.
+Everything runs on your computer. No account, no upload, no tracking. After the installation Listen itself never goes online, and it refuses requests from web pages. The window it opens is Microsoft's WebView2, a part of Windows, which may look for its own updates like the Edge browser does.
 
 ## Who makes this
 

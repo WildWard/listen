@@ -10,6 +10,7 @@
 - A damaged file can no longer lock a survey, and when a scan fails, the saved survey stays open.
 - A scan that was stopped or crashed goes on where it was. There is a Stop button, a progress bar and the time left.
 - The same survey cannot be open in two windows, where one would overwrite the other.
+- Labels given just before the window is closed are saved. The last ones could be lost while Listen was still learning.
 
 **Measurements corrected.** If you measured calls with an older version, scan again:
 - 192 kHz recordings: frequencies could be read from a mirror image above 96 kHz.
@@ -29,7 +30,8 @@
 - A wrong time-expansion setting can be corrected. Detector clocks on UTC can be shifted to local time.
 - The review screens in Indonesian, Malay, Vietnamese, Thai and Filipino, which had been missing.
 - Scans keep their speed when the window is in the background (Windows).
-- The installer tries the app out and only then says it is done.
+- The installer tries the app out and only then says it is done. It works for user names in any letters, repairs an app folder that was moved, and says when the Microsoft Visual C++ runtime is missing.
+- The window remembers your language and whether passes play by themselves.
 - A new look, and optional second opinion from BSG-BAT for European bats.
 
 **Fixed**
