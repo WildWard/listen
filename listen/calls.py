@@ -38,9 +38,14 @@ class Call:
 
 
 def _body(f: np.ndarray) -> np.ndarray:
-    """The part of a call before any terminal sweep: from 5% to 70% of its length."""
+    """The part of a call that holds the tone, if it has one: from 5% to 70% of its length, without the short
+    rise many horseshoe bats start with. A call that starts above its tone is a sweep and stays as it is."""
     n = len(f)
-    return f[int(n * 0.05): max(int(n * 0.7), int(n * 0.05) + 2)]
+    a, b = int(n * 0.05), max(int(n * 0.7), int(n * 0.05) + 2)
+    tone = float(np.median(f[a:b]))
+    while a < int(n * 0.3) and f[a] < tone * 0.985:
+        a += 1
+    return f[a:b]
 
 
 def _shape(duration_ms: float, bw: float, f: np.ndarray, t_ms: np.ndarray) -> str:

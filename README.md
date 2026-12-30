@@ -71,7 +71,7 @@ All of this comes from library recordings: short, clean and identified. Expect l
 | Sites far from every training site (5 km or more) | about 53% right species |
 | Answering only the half it is surest about, new sites | 82% right species, 98% right genus |
 | Free-flying bats, trained on calls recorded mostly in the hand (28 recordings) | **4%** right species. Build your library from the way you survey |
-| Horseshoe and leaf-nosed bats whose constant tone is recognised | 266 of 321 recordings |
+| Horseshoe, leaf-nosed and trident bats whose constant tone is recognised | **304 of 336** recordings; 1 of 236 other bats is taken for one |
 
 <!-- test17 -->
 How these were measured, and what failed: [batlab](https://github.com/WildWard/batlab), the public log of all tests.

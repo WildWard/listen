@@ -16,7 +16,7 @@ import numpy as np
 from . import calls as callmod, detect, embed
 
 CACHE = ".wildward-reference.npz"
-VERSION = "v3"     # raise when calls are measured differently, so libraries are learned again
+VERSION = "v4"     # raise when calls are measured differently, so libraries are learned again
 
 
 def _cache_places(library: Path) -> list[Path]:

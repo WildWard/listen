@@ -524,7 +524,7 @@ function renderQuick() {
         </div>
         ${pr ? `<button class="btn confirm" data-qlabel="${esc(pr.label)}" aria-keyshortcuts="Enter">${t("Confirm")} <kbd>Enter</kbd></button>` : "<span></span>"}
         <div class="row2">
-          ${alts.map((a, i) => `<button class="alt" data-qlabel="${esc(a[0])}" aria-keyshortcuts="${i + 1}"><kbd>${i + 1}</kbd><em>${esc(tr(a[0]))}</em>${known >= 5 ? `<small>${pct99(a[1])}%</small>` : ""}</button>`).join("")}
+          ${alts.map((a, i) => `<button class="alt" data-qlabel="${esc(a[0])}" aria-keyshortcuts="${i + 1}"><kbd>${i + 1}</kbd><em>${esc(tr(a[0]))}</em>${known >= 5 && pr ? `<small>${pct99(a[1])}%</small>` : ""}</button>`).join("")}
           <input class="field" id="qtype" type="text" list="species" placeholder="${t("Another species or genus…")}" aria-label="${t("Type a species or genus, then press Enter")}" aria-keyshortcuts="/">
           <button class="btn ghost" data-qlabel="Unknown (not in library)" aria-keyshortcuts="N" title="${t("For bats that aren't in your library. WildWard learns to send similar passes here instead of guessing a wrong species.")}">${t("Not in my library")} <kbd>N</kbd></button>
           <button class="btn ghost" data-qlabel="${NOT_A_BAT}" aria-keyshortcuts="X" title="${t("Insects, rain or electronic noise. It is left out of all counts and exports, and Listen learns to recognise it.")}">${t("Not a bat")} <kbd>X</kbd></button>

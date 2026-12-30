@@ -143,6 +143,18 @@ def test_constant_tone_is_read_from_the_tone():
     assert s["shape"] == "CF-FM" and abs(s["f_char_khz"] - 100) < 1, s
 
 
+def test_a_horseshoe_call_that_rises_into_its_tone_is_a_tone():
+    """Up from 70 to 81 kHz in 4 ms, 81 kHz for 35 ms, down to 66: the outline of most horseshoe bats. Until 0.5 this could read as a vesper bat."""
+    sr = 384_000
+    f = np.r_[np.linspace(70e3, 81e3, int(.004 * sr)), np.full(int(.035 * sr), 81e3), np.linspace(81e3, 66e3, int(.003 * sr))]
+    call = .3 * signal.windows.tukey(len(f), .05) * np.sin(2 * np.pi * np.cumsum(f) / sr)
+    x = np.random.default_rng(1).normal(0, .002, sr)
+    for k in range(6):
+        x[30_000 + k * 50_000: 30_000 + k * 50_000 + len(call)] += call
+    s = calls.summarise(calls.measure_calls(x.astype(np.float32), sr))
+    assert s["shape"] == "CF-FM" and abs(s["f_char_khz"] - 81) < 1 and "horseshoe" in calls.sound_type(s)["hint"], s
+
+
 # ---------- keeping the user's work ----------
 
 def test_rescan_keeps_labels_and_pictures_match():
