@@ -12,7 +12,7 @@
 **Measurements corrected.** If you measured calls with an older version, scan again:
 - 192 kHz recordings: frequencies could be read from a mirror image above 96 kHz.
 - Bats that call most of the time (horseshoe bats close to the microphone) lost their constant tone.
-- Bats with a constant tone: the characteristic frequency is now that tone. Before, it could come from the sweep after it. Horseshoe bats whose call rises into its tone are no longer taken for vesper bats (constant tone recognised in 304 of 336 library recordings, 286 before this change).
+- Bats with a constant tone: the characteristic frequency is now that tone. Before, it could come from the sweep after it. Horseshoe bats whose call rises into its tone are no longer taken for vesper bats (constant tone recognised in 316 of 336 library recordings, 286 before).
 
 **New**
 - FLAC files, all channels of a recording, whole-night files. Files that could not be read are listed, with the reason, in the app and in the report.

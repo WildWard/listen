@@ -57,7 +57,9 @@ def _shape(duration_ms: float, bw: float, f: np.ndarray, t_ms: np.ndarray) -> st
     body = _body(f)
     body_bw = body.max() - body.min()
     flat_tol = max(2.0, 0.025 * float(np.median(body)))   # ~2.5% of the tone, e.g. 3 kHz at 120 kHz
-    if duration_ms >= 2.5 and body_bw <= flat_tol:
+    # or most of a long call sits on one frequency: two calls that run into each other have a dip between them
+    on_tone = np.mean(np.abs(f / np.median(f) - 1) <= 0.01) >= 0.6
+    if duration_ms >= 2.5 and body_bw <= flat_tol or duration_ms >= 10 and on_tone:
         return "CF-FM" if bw > flat_tol + 3 else "CF"
     end = f[int(n * 0.6):]
     end_slope = abs(np.polyfit(t_ms[int(n * 0.6):], end, 1)[0]) if len(end) > 2 else 99

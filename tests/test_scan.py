@@ -155,6 +155,19 @@ def test_a_horseshoe_call_that_rises_into_its_tone_is_a_tone():
     assert s["shape"] == "CF-FM" and abs(s["f_char_khz"] - 81) < 1 and "horseshoe" in calls.sound_type(s)["hint"], s
 
 
+def test_two_calls_without_a_pause_are_still_a_tone_and_a_sweep_is_not():
+    sr, mk = 384_000, lambda f: .3 * signal.windows.tukey(len(f), .05) * np.sin(2 * np.pi * np.cumsum(f) / 384_000)
+    ramp = lambda a, b, ms: np.linspace(a * 1e3, b * 1e3, int(ms / 1000 * sr))
+    double = np.r_[ramp(74, 81, 2), ramp(81, 81, 17), ramp(81, 66, 2), ramp(66, 81, 2), ramp(81, 81, 17), ramp(81, 66, 2)]
+    pipistrelle = np.r_[ramp(80, 44, 2), ramp(44, 40, 10)]          # falls into a nearly flat tail: a sweep, not a tone
+    for f, tone in ((double, True), (pipistrelle, False)):
+        x = np.random.default_rng(1).normal(0, .002, sr)
+        for k in range(6):
+            x[30_000 + k * 50_000: 30_000 + k * 50_000 + len(f)] += mk(f)
+        s = calls.summarise(calls.measure_calls(x.astype(np.float32), sr))
+        assert (s["shape"] in ("CF", "CF-FM")) == tone, s
+
+
 # ---------- keeping the user's work ----------
 
 def test_rescan_keeps_labels_and_pictures_match():
