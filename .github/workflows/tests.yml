@@ -1,0 +1,23 @@
+name: tests
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  tests:   # quick: made-up recordings and a stand-in for the sound model
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: python -m pip install numpy==2.5.4 scipy==1.18.1 soundfile==0.14.0 scikit-learn==1.9.1 pillow==13.0.0
+      - run: python tests/test_suggest.py
+      - run: python tests/test_exports.py
+      - run: python tests/test_scan.py

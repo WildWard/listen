@@ -1,0 +1,38 @@
+# Changes
+
+## 0.6.0 (30 December 2026)
+
+**Your work is safe now**
+- Scanning again keeps your labels (until 0.5 it deleted them), and a copy of the survey is kept first.
+- New recordings in a folder are found and added without touching the rest.
+- Saving can no longer destroy a survey when the computer crashes or the disk is full.
+- A scan that was stopped or crashed goes on where it was. There is a Stop button, a progress bar and the time left.
+- The same survey cannot be open in two windows, where one would overwrite the other.
+
+**Measurements corrected.** If you measured calls with an older version, scan again:
+- 192 kHz recordings: frequencies could be read from a mirror image above 96 kHz.
+- Bats that call most of the time (horseshoe bats close to the microphone) lost their constant tone.
+- Bats with a constant tone: the characteristic frequency is now that tone. Before, it could come from the sweep after it.
+
+**New**
+- FLAC files, all channels of a recording, whole-night files. Other sound files are listed as skipped instead of being ignored.
+- "Not a bat": left out of all counts and exports, and learned.
+- Undo (Ctrl+Z), clearer group labelling, one click to agree with a group's suggestion.
+- `activity.csv`: passes per site, night and species with the recording effort. Results now go to a visible folder, `WildWard results`.
+- A wrong time-expansion setting can be corrected. Detector clocks on UTC can be shifted to local time.
+- The review screens in Indonesian, Malay, Vietnamese, Thai and Filipino, which had been missing.
+- The installer tries the app out and only then says it is done.
+- A new look, and optional second opinion from BSG-BAT for European bats.
+
+**Fixed**
+- Dates: the day a file was copied is no longer exported as the day a bat was recorded.
+- Other web pages can no longer send commands to the running app.
+- An export with one file open in Excel writes the others and says which one to close.
+
+**Corrected in the texts.** The app and this page said that confidence ran high "on a real survey night". That night was a set of 48 library recordings with night-time file names. Listen had not been tested on a real night at that point.
+
+## 0.5.0 (November 2026)
+GUANO copies, Whombat export, frequency check, species list for Hungary.
+
+## 0.4.0 and before (October 2026)
+First versions.

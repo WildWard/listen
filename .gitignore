@@ -3,3 +3,5 @@ __pycache__/
 .wildward/
 .venv/
 .tools/
+WildWard results/
+*.log

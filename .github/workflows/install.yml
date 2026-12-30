@@ -1,0 +1,19 @@
+name: installers
+# The real installers from start to finish, with the 400 MB sound model and the self-test. Started by hand before a release.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - run: powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 -NoShortcut
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - run: yes "" | bash install-mac.command

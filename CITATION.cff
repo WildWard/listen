@@ -1,0 +1,14 @@
+cff-version: 1.2.0
+message: "If you use WildWard Listen in your work, please cite it with the version you used."
+type: software
+title: "WildWard Listen: offline review of bat recordings that learns from the reviewer"
+authors:
+  - family-names: Kiss
+    given-names: Antal
+    email: wildward.org@gmail.com
+version: 0.6.0
+date-released: 2026-12-30
+license: MIT
+repository-code: "https://github.com/WildWard/listen"
+url: "https://wildward.github.io"
+keywords: [bats, bioacoustics, echolocation, conservation, Southeast Asia]
