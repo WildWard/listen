@@ -1,9 +1,8 @@
 // Interface translations. English is the source; {0}, {1} are filled in by t().
 // First versions by WildWard's AI assistant: native speakers, please send corrections to wildward.org@gmail.com.
 const LANGS = { en: "English", id: "Bahasa Indonesia", ms: "Bahasa Melayu", vi: "Tiếng Việt", th: "ไทย", fil: "Filipino", hu: "Magyar" };
-// Languages kept in their own file (i18n_<code>.js) fill these: EXTRA[code] = { "English text": "translation" },
-// PATTERNS[code] = [[regex, replacement], ...] for texts with numbers in them that come from the engine.
-const EXTRA = {}, PATTERNS = {};
+// Languages kept in their own file (i18n_<code>.js) fill this: EXTRA[code] = { "English text": "translation" }.
+const EXTRA = {};
 
 const I18N = {
   // ---- new in 0.6 ----
@@ -213,32 +212,199 @@ const I18N = {
   "{0} files could not be written.": { id: "{0} berkas tidak dapat ditulis.", ms: "{0} fail tidak dapat ditulis.", vi: "Không ghi được {0} tệp.", th: "เขียนไม่ได้ {0} ไฟล์", fil: "Hindi naisulat ang {0} file." },
 };
 
-PATTERNS.id = [
-  [/^(\d+) new recordings found, scanning only those$/, "$1 rekaman baru ditemukan, hanya itu yang dipindai"],
-  [/^(.+) is open in another program\. Close it there and export again\.$/, "$1 sedang dibuka di program lain. Tutup dulu, lalu ekspor lagi."],
-  [/^(\d+) of your (\d+) labels were put back after the new scan\.(.*)$/, "$1 dari $2 label Anda dipasang kembali setelah pemindaian baru."],
-  [/^read (\d+)\/(\d+) files, (\d+) passes$/, "dibaca $1/$2 berkas, $3 lintasan"],
-];
-PATTERNS.ms = [
-  [/^(\d+) new recordings found, scanning only those$/, "$1 rakaman baharu ditemui, hanya itu yang diimbas"],
-  [/^(.+) is open in another program\. Close it there and export again\.$/, "$1 dibuka dalam program lain. Tutup di sana dan eksport semula."],
-  [/^(\d+) of your (\d+) labels were put back after the new scan\.(.*)$/, "$1 daripada $2 label anda diletakkan semula selepas imbasan baharu."],
-];
-PATTERNS.vi = [
-  [/^(\d+) new recordings found, scanning only those$/, "Tìm thấy $1 bản ghi mới, chỉ quét những bản này"],
-  [/^(.+) is open in another program\. Close it there and export again\.$/, "$1 đang mở trong chương trình khác. Hãy đóng lại rồi xuất lần nữa."],
-  [/^(\d+) of your (\d+) labels were put back after the new scan\.(.*)$/, "$1 trong $2 nhãn của bạn đã được gắn lại sau lần quét mới."],
-];
-PATTERNS.th = [
-  [/^(\d+) new recordings found, scanning only those$/, "พบไฟล์ใหม่ $1 ไฟล์ จะสแกนเฉพาะไฟล์เหล่านี้"],
-  [/^(.+) is open in another program\. Close it there and export again\.$/, "$1 เปิดอยู่ในโปรแกรมอื่น ปิดแล้วส่งออกอีกครั้ง"],
-  [/^(\d+) of your (\d+) labels were put back after the new scan\.(.*)$/, "นำป้าย $1 จาก $2 กลับมาหลังสแกนใหม่แล้ว"],
-];
-PATTERNS.fil = [
-  [/^(\d+) new recordings found, scanning only those$/, "$1 bagong recording ang nakita, iyon lang ang isa-scan"],
-  [/^(.+) is open in another program\. Close it there and export again\.$/, "Bukas ang $1 sa ibang program. Isara ito roon at mag-export muli."],
-  [/^(\d+) of your (\d+) labels were put back after the new scan\.(.*)$/, "Naibalik ang $1 sa $2 label mo pagkatapos ng bagong scan."],
-];
+// ---- what the engine says (listen/*.py), with something filled in at {0}, {1} ----
+// tr() finds these by the words around it, so they have to be written exactly as in the Python files. tests/test_page.js checks that none is missing.
+const PATTERNS = {
+  "{0} new recordings found, scanning only those": { id: "{0} rekaman baru ditemukan, hanya itu yang dipindai", ms: "{0} rakaman baharu ditemui, hanya itu yang diimbas", vi: "Tìm thấy {0} bản ghi mới, chỉ quét những bản này", th: "พบไฟล์ใหม่ {0} ไฟล์ จะสแกนเฉพาะไฟล์เหล่านี้", fil: "{0} bagong recording ang nakita, iyon lang ang isa-scan" },
+  "Scanning {0}": { id: "Memindai {0}", ms: "Mengimbas {0}", vi: "Đang quét {0}", th: "กำลังสแกน {0}", fil: "Sina-scan ang {0}" },
+  "Opening {0}": { id: "Membuka {0}", ms: "Membuka {0}", vi: "Đang mở {0}", th: "กำลังเปิด {0}", fil: "Binubuksan ang {0}" },
+  "read {0}/{1} files, {2} passes": { id: "dibaca {0}/{1} berkas, {2} lintasan", ms: "dibaca {0}/{1} fail, {2} laluan", vi: "đã đọc {0}/{1} tệp, {2} lượt bay", th: "อ่านแล้ว {0}/{1} ไฟล์ พบ {2} ครั้ง", fil: "nabasa ang {0}/{1} file, {2} pagdaan" },
+  "Scan failed: {0}": { id: "Pemindaian gagal: {0}", ms: "Imbasan gagal: {0}", vi: "Quét không thành công: {0}", th: "สแกนไม่สำเร็จ: {0}", fil: "Hindi natuloy ang pag-scan: {0}" },
+  "The scan failed: {0}. Your saved results are open and unchanged.": {
+    id: "Pemindaian gagal: {0}. Hasil Anda yang tersimpan sudah dibuka dan tidak berubah.",
+    ms: "Imbasan gagal: {0}. Hasil anda yang disimpan telah dibuka dan tidak berubah.",
+    vi: "Quét không thành công: {0}. Kết quả đã lưu của bạn đang mở và không thay đổi.",
+    th: "สแกนไม่สำเร็จ: {0} ผลที่บันทึกไว้ของคุณเปิดอยู่และไม่เปลี่ยนแปลง",
+    fil: "Hindi natuloy ang pag-scan: {0}. Bukas at hindi nagbago ang mga naka-save mong resulta." },
+  "Learning species from {0}": { id: "Mempelajari spesies dari {0}", ms: "Mempelajari spesies daripada {0}", vi: "Đang học các loài từ {0}", th: "กำลังเรียนรู้ชนิดจาก {0}", fil: "Pinag-aaralan ang mga species mula sa {0}" },
+  "reference: read {0}": { id: "referensi: {0} dibaca", ms: "rujukan: {0} dibaca", vi: "tham chiếu: đã đọc {0}", th: "อ้างอิง: อ่าน {0} แล้ว", fil: "sanggunian: nabasa ang {0}" },
+  "Reference library loaded from cache: {0} species": { id: "Pustaka referensi dimuat dari simpanan: {0} spesies", ms: "Pustaka rujukan dimuatkan daripada simpanan: {0} spesies", vi: "Đã tải thư viện tham chiếu từ bộ nhớ đệm: {0} loài", th: "โหลดคลังเสียงอ้างอิงจากที่เก็บไว้แล้ว: {0} ชนิด", fil: "Na-load ang aklatan ng sanggunian mula sa cache: {0} species" },
+  "Reference library ready: {0} species, {1} passes, {2} files skipped": {
+    id: "Pustaka referensi siap: {0} spesies, {1} lintasan, {2} berkas dilewati",
+    ms: "Pustaka rujukan sedia: {0} spesies, {1} laluan, {2} fail dilangkau",
+    vi: "Thư viện tham chiếu đã sẵn sàng: {0} loài, {1} lượt bay, bỏ qua {2} tệp",
+    th: "คลังเสียงอ้างอิงพร้อมแล้ว: {0} ชนิด {1} ครั้ง ข้าม {2} ไฟล์",
+    fil: "Handa na ang aklatan ng sanggunian: {0} species, {1} pagdaan, {2} file ang nilaktawan" },
+  "Reference library failed: {0}": { id: "Pustaka referensi gagal dimuat: {0}", ms: "Pustaka rujukan gagal dimuatkan: {0}", vi: "Không tải được thư viện tham chiếu: {0}", th: "โหลดคลังเสียงอ้างอิงไม่สำเร็จ: {0}", fil: "Hindi na-load ang aklatan ng sanggunian: {0}" },
+  "second opinion: {0}/{1} files": { id: "pendapat kedua: {0}/{1} berkas", ms: "pendapat kedua: {0}/{1} fail", vi: "ý kiến thứ hai: {0}/{1} tệp", th: "ความเห็นที่สอง: {0}/{1} ไฟล์", fil: "pangalawang opinyon: {0}/{1} file" },
+  "second opinion: could not read {0}: {1}": { id: "pendapat kedua: {0} tidak dapat dibaca: {1}", ms: "pendapat kedua: {0} tidak dapat dibaca: {1}", vi: "ý kiến thứ hai: không đọc được {0}: {1}", th: "ความเห็นที่สอง: อ่าน {0} ไม่ได้: {1}", fil: "pangalawang opinyon: hindi mabasa ang {0}: {1}" },
+  "Second opinion failed: {0}": { id: "Pendapat kedua gagal: {0}", ms: "Pendapat kedua gagal: {0}", vi: "Không lấy được ý kiến thứ hai: {0}", th: "ขอความเห็นที่สองไม่สำเร็จ: {0}", fil: "Hindi nakuha ang pangalawang opinyon: {0}" },
+  "No BSG-BAT model found in {0}. Point to the unzipped bsgbat folder from Zenodo.": {
+    id: "Model BSG-BAT tidak ditemukan di {0}. Pilih folder bsgbat dari Zenodo yang sudah diekstrak.",
+    ms: "Model BSG-BAT tidak ditemui dalam {0}. Pilih folder bsgbat dari Zenodo yang telah dinyahzip.",
+    vi: "Không tìm thấy mô hình BSG-BAT trong {0}. Hãy chọn thư mục bsgbat tải từ Zenodo đã giải nén.",
+    th: "ไม่พบแบบจำลอง BSG-BAT ใน {0} เลือกโฟลเดอร์ bsgbat จาก Zenodo ที่แตกไฟล์แล้ว",
+    fil: "Walang nakitang modelo ng BSG-BAT sa {0}. Piliin ang na-unzip na folder na bsgbat mula sa Zenodo." },
+  "{0} of your {1} labels were put back after the new scan.": { id: "{0} dari {1} label Anda dipasang kembali setelah pemindaian baru.", ms: "{0} daripada {1} label anda diletakkan semula selepas imbasan baharu.", vi: "{0} trong {1} nhãn của bạn đã được gắn lại sau lần quét mới.", th: "นำป้าย {0} จาก {1} กลับมาหลังสแกนใหม่แล้ว", fil: "Naibalik ang {0} sa {1} label mo pagkatapos ng bagong scan." },
+  "{0} of your {1} labels were put back after the new scan. The other {2} are kept and tried again the next time you read every recording again.": {
+    id: "{0} dari {1} label Anda dipasang kembali setelah pemindaian baru. {2} label lainnya tetap disimpan dan dicoba lagi saat Anda berikutnya memakai \"Baca ulang semua rekaman\".",
+    ms: "{0} daripada {1} label anda diletakkan semula selepas imbasan baharu. {2} yang lain tetap disimpan dan dicuba lagi apabila anda menggunakan \"Baca semula semua rakaman\" kelak.",
+    vi: "{0} trong {1} nhãn của bạn đã được gắn lại sau lần quét mới. {2} nhãn còn lại được giữ và sẽ được thử lại vào lần sau bạn dùng \"Đọc lại mọi bản ghi\".",
+    th: "นำป้าย {0} จาก {1} กลับมาหลังสแกนใหม่แล้ว อีก {2} ป้ายยังเก็บไว้ และจะลองใส่อีกครั้งเมื่อคุณใช้ \"อ่านไฟล์ทั้งหมดใหม่\" ครั้งต่อไป",
+    fil: "Naibalik ang {0} sa {1} label mo pagkatapos ng bagong scan. Nakatago pa rin ang natitirang {2} at susubukan ulit sa susunod na gamitin mo ang \"Basahing muli ang lahat ng recording\"." },
+  "{0} recordings were moved or renamed. Their passes and labels moved with them.": {
+    id: "{0} rekaman dipindahkan atau diganti namanya. Lintasan dan labelnya ikut pindah.",
+    ms: "{0} rakaman telah dipindahkan atau ditukar nama. Laluan dan labelnya turut berpindah.",
+    vi: "{0} bản ghi đã được di chuyển hoặc đổi tên. Các lượt bay và nhãn của chúng cũng đi theo.",
+    th: "{0} ไฟล์ถูกย้ายหรือเปลี่ยนชื่อ ครั้งที่บินผ่านและป้ายย้ายตามไปด้วย",
+    fil: "{0} recording ang inilipat o pinalitan ng pangalan. Kasamang lumipat ang mga pagdaan at label nila." },
+  "{0} recordings have changed since they were read. Read every recording again to update them; your labels are kept.": {
+    id: "{0} rekaman berubah sejak dibaca. Gunakan \"Baca ulang semua rekaman\" untuk memperbaruinya; label Anda tetap disimpan.",
+    ms: "{0} rakaman telah berubah sejak dibaca. Gunakan \"Baca semula semua rakaman\" untuk mengemas kininya; label anda dikekalkan.",
+    vi: "{0} bản ghi đã thay đổi kể từ khi được đọc. Hãy dùng \"Đọc lại mọi bản ghi\" để cập nhật; nhãn của bạn được giữ.",
+    th: "{0} ไฟล์เปลี่ยนไปหลังจากที่อ่านแล้ว ใช้ \"อ่านไฟล์ทั้งหมดใหม่\" เพื่ออัปเดต ป้ายของคุณยังอยู่",
+    fil: "{0} recording ang nagbago mula nang mabasa. Gamitin ang \"Basahing muli ang lahat ng recording\" para i-update ang mga ito; mananatili ang mga label mo." },
+  "{0} recordings of this survey are no longer in the folder. Their passes still count. Read every recording again to leave them out.": {
+    id: "{0} rekaman dari survei ini sudah tidak ada di folder. Lintasannya masih ikut dihitung. Gunakan \"Baca ulang semua rekaman\" untuk mengeluarkannya.",
+    ms: "{0} rakaman tinjauan ini tiada lagi dalam folder. Laluannya masih dikira. Gunakan \"Baca semula semua rakaman\" untuk mengecualikannya.",
+    vi: "{0} bản ghi của khảo sát này không còn trong thư mục. Các lượt bay của chúng vẫn được tính. Hãy dùng \"Đọc lại mọi bản ghi\" để loại chúng ra.",
+    th: "{0} ไฟล์ของการสำรวจนี้ไม่อยู่ในโฟลเดอร์แล้ว แต่ครั้งที่บินผ่านยังถูกนับอยู่ ใช้ \"อ่านไฟล์ทั้งหมดใหม่\" เพื่อตัดออก",
+    fil: "{0} recording ng survey na ito ang wala na sa folder. Binibilang pa rin ang mga pagdaan nila. Gamitin ang \"Basahing muli ang lahat ng recording\" para maalis ang mga ito." },
+  "This survey was last opened on the computer {0}. If it is still open there, close it there first, or one of you overwrites the other's labels.": {
+    id: "Survei ini terakhir dibuka di komputer {0}. Jika masih terbuka di sana, tutup dulu di sana. Kalau tidak, label salah satu dari Anda akan tertimpa.",
+    ms: "Tinjauan ini kali terakhir dibuka pada komputer {0}. Jika masih terbuka di sana, tutup di sana dahulu. Jika tidak, label salah seorang daripada anda akan ditimpa.",
+    vi: "Khảo sát này được mở lần cuối trên máy tính {0}. Nếu ở đó vẫn đang mở, hãy đóng ở đó trước, nếu không nhãn của người này sẽ ghi đè lên nhãn của người kia.",
+    th: "การสำรวจนี้เปิดครั้งล่าสุดบนคอมพิวเตอร์ {0} ถ้ายังเปิดอยู่ที่นั่น ให้ปิดที่นั่นก่อน ไม่อย่างนั้นป้ายของคนหนึ่งจะเขียนทับป้ายของอีกคน",
+    fil: "Huling binuksan ang survey na ito sa computer na {0}. Kung bukas pa ito roon, isara muna roon. Kung hindi, mapapatungan ng mga label ng isa ang mga label ng isa pa." },
+  "This survey is already open in another WildWard Listen window ({0}). Close it there first.": {
+    id: "Survei ini sudah terbuka di jendela WildWard Listen lain ({0}). Tutup dulu di sana.",
+    ms: "Tinjauan ini sudah dibuka dalam tetingkap WildWard Listen lain ({0}). Tutup di sana dahulu.",
+    vi: "Khảo sát này đã được mở trong một cửa sổ WildWard Listen khác ({0}). Hãy đóng ở đó trước.",
+    th: "การสำรวจนี้เปิดอยู่แล้วในหน้าต่าง WildWard Listen อื่น ({0}) ปิดที่นั่นก่อน",
+    fil: "Bukas na ang survey na ito sa ibang window ng WildWard Listen ({0}). Isara muna ito roon." },
+  "This survey was read as {0}. To change that, tick \"Read every recording again\": your labels are kept.": {
+    id: "Survei ini dibaca sebagai {0}. Untuk mengubahnya, centang \"Baca ulang semua rekaman\": label Anda tetap disimpan.",
+    ms: "Tinjauan ini dibaca sebagai {0}. Untuk mengubahnya, tandakan \"Baca semula semua rakaman\": label anda dikekalkan.",
+    vi: "Khảo sát này đã được đọc theo kiểu {0}. Để thay đổi, hãy đánh dấu \"Đọc lại mọi bản ghi\": nhãn của bạn được giữ.",
+    th: "การสำรวจนี้อ่านแบบ{0} ถ้าต้องการเปลี่ยน ให้ติ๊ก \"อ่านไฟล์ทั้งหมดใหม่\" ป้ายของคุณยังอยู่",
+    fil: "Binasa ang survey na ito bilang {0}. Para baguhin iyon, lagyan ng tsek ang \"Basahing muli ang lahat ng recording\": mananatili ang mga label mo." },
+  "time-expanded {0}x": { id: "diperlambat {0}x", ms: "diperlahankan {0}x", vi: "giãn thời gian {0}x", th: "ยืดเวลา {0} เท่า", fil: "pinabagal nang {0}x" },
+  "The saved results in {0} are damaged. Tick \"Read every recording again\": your labels are kept.": {
+    id: "Hasil yang tersimpan di {0} rusak. Centang \"Baca ulang semua rekaman\": label Anda tetap disimpan.",
+    ms: "Hasil yang disimpan dalam {0} rosak. Tandakan \"Baca semula semua rakaman\": label anda dikekalkan.",
+    vi: "Kết quả đã lưu trong {0} bị hỏng. Hãy đánh dấu \"Đọc lại mọi bản ghi\": nhãn của bạn được giữ.",
+    th: "ผลที่บันทึกไว้ใน {0} เสียหาย ให้ติ๊ก \"อ่านไฟล์ทั้งหมดใหม่\" ป้ายของคุณยังอยู่",
+    fil: "Nasira ang naka-save na resulta sa {0}. Lagyan ng tsek ang \"Basahing muli ang lahat ng recording\": mananatili ang mga label mo." },
+  "The saved results cannot be read ({0}). Tick \"Read every recording again\": your labels are kept.": {
+    id: "Hasil yang tersimpan tidak dapat dibaca ({0}). Centang \"Baca ulang semua rekaman\": label Anda tetap disimpan.",
+    ms: "Hasil yang disimpan tidak dapat dibaca ({0}). Tandakan \"Baca semula semua rakaman\": label anda dikekalkan.",
+    vi: "Không đọc được kết quả đã lưu ({0}). Hãy đánh dấu \"Đọc lại mọi bản ghi\": nhãn của bạn được giữ.",
+    th: "อ่านผลที่บันทึกไว้ไม่ได้ ({0}) ให้ติ๊ก \"อ่านไฟล์ทั้งหมดใหม่\" ป้ายของคุณยังอยู่",
+    fil: "Hindi mabasa ang naka-save na resulta ({0}). Lagyan ng tsek ang \"Basahing muli ang lahat ng recording\": mananatili ang mga label mo." },
+  "Folder not found: {0}": { id: "Folder tidak ditemukan: {0}", ms: "Folder tidak ditemui: {0}", vi: "Không tìm thấy thư mục: {0}", th: "ไม่พบโฟลเดอร์: {0}", fil: "Hindi nakita ang folder: {0}" },
+  "{0} is open in another program. Close it there and export again.": { id: "{0} sedang dibuka di program lain. Tutup dulu, lalu ekspor lagi.", ms: "{0} dibuka dalam program lain. Tutup di sana dan eksport semula.", vi: "{0} đang mở trong chương trình khác. Hãy đóng lại rồi xuất lần nữa.", th: "{0} เปิดอยู่ในโปรแกรมอื่น ปิดแล้วส่งออกอีกครั้ง", fil: "Bukas ang {0} sa ibang program. Isara ito roon at mag-export muli." },
+  "Not in the Whombat files, because they can no longer be opened: {0}": { id: "Tidak ada di berkas Whombat, karena sudah tidak bisa dibuka: {0}", ms: "Tiada dalam fail Whombat, kerana tidak boleh dibuka lagi: {0}", vi: "Không có trong các tệp Whombat vì không còn mở được: {0}", th: "ไม่อยู่ในไฟล์ Whombat เพราะเปิดไม่ได้แล้ว: {0}", fil: "Wala sa mga file ng Whombat dahil hindi na mabuksan: {0}" },
+  "sample rate {0} Hz is too low for bat calls. If these files are time-expanded, set the time-expansion factor (often 10 or 16).": {
+    id: "laju sampel {0} Hz terlalu rendah untuk suara kelelawar. Jika berkas ini diperlambat, pilih berapa kali diperlambat (biasanya 10 atau 16).",
+    ms: "kadar sampel {0} Hz terlalu rendah untuk bunyi kelawar. Jika fail ini diperlahankan, pilih berapa kali diperlahankan (biasanya 10 atau 16).",
+    vi: "tần số lấy mẫu {0} Hz quá thấp cho tiếng dơi. Nếu các tệp này được giãn thời gian, hãy chọn hệ số giãn (thường là 10 hoặc 16).",
+    th: "อัตราสุ่ม {0} Hz ต่ำเกินไปสำหรับเสียงค้างคาว ถ้าไฟล์เหล่านี้ยืดเวลาไว้ ให้เลือกจำนวนเท่า (มักเป็น 10 หรือ 16)",
+    fil: "masyadong mababa ang sample rate na {0} Hz para sa tunog ng paniki. Kung pinabagal ang mga file na ito, piliin kung ilang beses (karaniwang 10 o 16)." },
+  "{0} files cannot be read yet. Save them as WAV or FLAC.": { id: "Berkas {0} belum bisa dibaca. Simpan sebagai WAV atau FLAC.", ms: "Fail {0} belum boleh dibaca. Simpan sebagai WAV atau FLAC.", vi: "Chưa đọc được tệp {0}. Hãy lưu dưới dạng WAV hoặc FLAC.", th: "ยังอ่านไฟล์ {0} ไม่ได้ ให้บันทึกเป็น WAV หรือ FLAC", fil: "Hindi pa mababasa ang mga {0} file. I-save ang mga ito bilang WAV o FLAC." },
+};
+Object.assign(I18N, PATTERNS, {
+  // ---- the same without anything filled in ----
+  "real time": { id: "waktu nyata", ms: "masa nyata", vi: "thời gian thực", th: "เวลาจริง", fil: "real time" },
+  "The saved results could not be read at all. This is a new scan, without your earlier labels.": {
+    id: "Hasil yang tersimpan sama sekali tidak dapat dibaca. Ini pemindaian baru, tanpa label Anda yang sebelumnya.",
+    ms: "Hasil yang disimpan langsung tidak dapat dibaca. Ini imbasan baharu, tanpa label anda yang terdahulu.",
+    vi: "Hoàn toàn không đọc được kết quả đã lưu. Đây là lần quét mới, không có các nhãn trước đây của bạn.",
+    th: "อ่านผลที่บันทึกไว้ไม่ได้เลย นี่เป็นการสแกนใหม่ ไม่มีป้ายเดิมของคุณ",
+    fil: "Hindi na talaga mabasa ang naka-save na resulta. Bagong scan ito, wala ang mga dati mong label." },
+  "The measured calls of this survey are damaged. Read every recording again to measure them anew; your labels are kept.": {
+    id: "Ukuran suara di survei ini rusak. Gunakan \"Baca ulang semua rekaman\" untuk mengukurnya lagi; label Anda tetap disimpan.",
+    ms: "Ukuran bunyi dalam tinjauan ini rosak. Gunakan \"Baca semula semua rakaman\" untuk mengukurnya semula; label anda dikekalkan.",
+    vi: "Số đo tiếng kêu của khảo sát này bị hỏng. Hãy dùng \"Đọc lại mọi bản ghi\" để đo lại; nhãn của bạn được giữ.",
+    th: "ค่าที่วัดจากเสียงของการสำรวจนี้เสียหาย ใช้ \"อ่านไฟล์ทั้งหมดใหม่\" เพื่อวัดใหม่ ป้ายของคุณยังอยู่",
+    fil: "Nasira ang mga sukat ng tunog ng survey na ito. Gamitin ang \"Basahing muli ang lahat ng recording\" para sukatin ulit ang mga ito; mananatili ang mga label mo." },
+  "A scan is already running.": { id: "Pemindaian sudah berjalan.", ms: "Imbasan sudah berjalan.", vi: "Đang quét rồi.", th: "กำลังสแกนอยู่แล้ว", fil: "May tumatakbo nang scan." },
+  "Open a survey first.": { id: "Buka survei dulu.", ms: "Buka tinjauan dahulu.", vi: "Hãy mở một khảo sát trước.", th: "เปิดการสำรวจก่อน", fil: "Magbukas muna ng survey." },
+  "No survey is ready yet.": { id: "Belum ada survei yang siap.", ms: "Belum ada tinjauan yang sedia.", vi: "Chưa có khảo sát nào sẵn sàng.", th: "ยังไม่มีการสำรวจที่พร้อม", fil: "Wala pang survey na handa." },
+  "Another survey was opened in the meantime. This page shows the old one: reload it.": {
+    id: "Sementara itu survei lain telah dibuka. Halaman ini masih menampilkan yang lama: muat ulang.",
+    ms: "Sementara itu tinjauan lain telah dibuka. Halaman ini masih memaparkan yang lama: muat semula.",
+    vi: "Trong lúc đó một khảo sát khác đã được mở. Trang này vẫn hiện khảo sát cũ: hãy tải lại trang.",
+    th: "ระหว่างนั้นมีการเปิดการสำรวจอื่น หน้านี้ยังแสดงการสำรวจเดิม ให้โหลดหน้าใหม่",
+    fil: "May ibang survey na binuksan samantala. Ang luma pa ang ipinapakita ng pahinang ito: i-reload ito." },
+  "Nothing has been exported yet.": { id: "Belum ada yang diekspor.", ms: "Belum ada yang dieksport.", vi: "Chưa xuất gì cả.", th: "ยังไม่ได้ส่งออกอะไร", fil: "Wala pang na-export." },
+  "Removing reference library": { id: "Melepas pustaka referensi", ms: "Mengalih keluar pustaka rujukan", vi: "Đang gỡ thư viện tham chiếu", th: "กำลังเลิกใช้คลังเสียงอ้างอิง", fil: "Inaalis ang aklatan ng sanggunian" },
+  "Asking BSG-BAT for a second opinion": { id: "Meminta pendapat kedua dari BSG-BAT", ms: "Meminta pendapat kedua daripada BSG-BAT", vi: "Đang hỏi BSG-BAT ý kiến thứ hai", th: "กำลังขอความเห็นที่สองจาก BSG-BAT", fil: "Hinihingi ang pangalawang opinyon ng BSG-BAT" },
+  "Removing the second opinion": { id: "Melepas pendapat kedua", ms: "Mengalih keluar pendapat kedua", vi: "Đang gỡ ý kiến thứ hai", th: "กำลังเลิกใช้ความเห็นที่สอง", fil: "Inaalis ang pangalawang opinyon" },
+  "The second opinion needs PyTorch, which is not installed with WildWard Listen.": {
+    id: "Pendapat kedua memerlukan PyTorch, yang tidak ikut terpasang bersama WildWard Listen.",
+    ms: "Pendapat kedua memerlukan PyTorch, yang tidak dipasang bersama WildWard Listen.",
+    vi: "Ý kiến thứ hai cần PyTorch, phần mềm này không được cài cùng WildWard Listen.",
+    th: "ความเห็นที่สองต้องใช้ PyTorch ซึ่งไม่ได้ติดตั้งมาพร้อมกับ WildWard Listen",
+    fil: "Kailangan ng pangalawang opinyon ang PyTorch, na hindi kasamang naka-install sa WildWard Listen." },
+  "No bat calls found in the reference library. Check the folder layout and time-expansion factor.": {
+    id: "Tidak ada suara kelelawar di pustaka referensi. Periksa susunan foldernya dan berapa kali rekamannya diperlambat.",
+    ms: "Tiada bunyi kelawar dalam pustaka rujukan. Semak susunan foldernya dan berapa kali rakamannya diperlahankan.",
+    vi: "Không tìm thấy tiếng dơi trong thư viện tham chiếu. Hãy kiểm tra cách sắp xếp thư mục và hệ số giãn thời gian.",
+    th: "ไม่พบเสียงค้างคาวในคลังเสียงอ้างอิง ตรวจการจัดโฟลเดอร์และจำนวนเท่าที่ยืดเวลา",
+    fil: "Walang nakitang tunog ng paniki sa aklatan ng sanggunian. Suriin ang ayos ng mga folder at kung ilang beses pinabagal ang mga recording." },
+  "the file holds no sound": { id: "berkas ini tidak berisi suara", ms: "fail ini tidak mengandungi bunyi", vi: "tệp này không có âm thanh", th: "ไฟล์นี้ไม่มีเสียง", fil: "walang tunog ang file na ito" },
+  "the path is too long for Windows. Move the survey to a folder with a shorter name.": {
+    id: "alamat berkasnya terlalu panjang untuk Windows. Pindahkan survei ke folder dengan nama yang lebih pendek.",
+    ms: "alamat failnya terlalu panjang untuk Windows. Pindahkan tinjauan ke folder dengan nama yang lebih pendek.",
+    vi: "đường dẫn quá dài đối với Windows. Hãy chuyển khảo sát sang thư mục có tên ngắn hơn.",
+    th: "ที่อยู่ไฟล์ยาวเกินไปสำหรับ Windows ย้ายการสำรวจไปไว้ในโฟลเดอร์ที่ชื่อสั้นกว่า",
+    fil: "masyadong mahaba ang path para sa Windows. Ilipat ang survey sa folder na mas maikli ang pangalan." },
+  "Unknown (not in library)": { id: "Tidak dikenal (tidak ada di pustaka)", ms: "Tidak dikenali (tiada dalam pustaka)", vi: "Không rõ (không có trong thư viện)", th: "ไม่รู้จัก (ไม่มีในคลัง)", fil: "Hindi kilala (wala sa aklatan)" },
+  "GUANO metadata": { id: "metadata GUANO", ms: "metadata GUANO", vi: "siêu dữ liệu GUANO", th: "เมทาดาทา GUANO", fil: "GUANO metadata" },
+  "AudioMoth metadata": { id: "metadata AudioMoth", ms: "metadata AudioMoth", vi: "siêu dữ liệu AudioMoth", th: "เมทาดาทา AudioMoth", fil: "AudioMoth metadata" },
+  "filename": { id: "nama berkas", ms: "nama fail", vi: "tên tệp", th: "ชื่อไฟล์", fil: "pangalan ng file" },
+  "file date": { id: "tanggal berkas", ms: "tarikh fail", vi: "ngày của tệp", th: "วันที่ของไฟล์", fil: "petsa ng file" },
+  "unclear calls (too faint to measure)": { id: "suara tidak jelas (terlalu lemah untuk diukur)", ms: "bunyi tidak jelas (terlalu lemah untuk diukur)", vi: "tiếng kêu không rõ (quá yếu để đo)", th: "เสียงไม่ชัด (เบาเกินกว่าจะวัดได้)", fil: "hindi malinaw na tunog (masyadong mahina para masukat)" },
+  "unclear calls (too few or too faint to measure)": { id: "suara tidak jelas (terlalu sedikit atau terlalu lemah untuk diukur)", ms: "bunyi tidak jelas (terlalu sedikit atau terlalu lemah untuk diukur)", vi: "tiếng kêu không rõ (quá ít hoặc quá yếu để đo)", th: "เสียงไม่ชัด (น้อยหรือเบาเกินกว่าจะวัดได้)", fil: "hindi malinaw na tunog (masyadong kaunti o mahina para masukat)" },
+  "unclear calls": { id: "suara tidak jelas", ms: "bunyi tidak jelas", vi: "tiếng kêu không rõ", th: "เสียงไม่ชัด", fil: "hindi malinaw na tunog" },
+  "unclear": { id: "tidak jelas", ms: "tidak jelas", vi: "không rõ", th: "ไม่ชัด", fil: "hindi malinaw" },
+  "typical of horseshoe bats (Rhinolophus)": { id: "khas kelelawar ladam (Rhinolophus)", ms: "tipikal kelawar ladam (Rhinolophus)", vi: "đặc trưng của dơi lá mũi (Rhinolophus)", th: "ลักษณะของค้างคาวมงกุฎ (Rhinolophus)", fil: "karaniwan sa mga horseshoe bat (Rhinolophus)" },
+  "horseshoe bats": { id: "kelelawar ladam", ms: "kelawar ladam", vi: "dơi lá mũi", th: "ค้างคาวมงกุฎ", fil: "mga horseshoe bat" },
+  "typical of leaf-nosed bats (Hipposideros and relatives)": { id: "khas kelelawar hidung daun (Hipposideros dan kerabatnya)", ms: "tipikal kelawar hidung daun (Hipposideros dan kerabatnya)", vi: "đặc trưng của dơi nếp mũi (Hipposideros và các chi gần)", th: "ลักษณะของค้างคาวหน้ายักษ์ (Hipposideros และสกุลใกล้เคียง)", fil: "karaniwan sa mga leaf-nosed bat (Hipposideros at mga kamag-anak)" },
+  "leaf-nosed bats": { id: "kelelawar hidung daun", ms: "kelawar hidung daun", vi: "dơi nếp mũi", th: "ค้างคาวหน้ายักษ์", fil: "mga leaf-nosed bat" },
+  "typical of woolly bats (Kerivoula) or tube-nosed bats (Murina)": { id: "khas kelelawar Kerivoula atau Murina", ms: "tipikal kelawar Kerivoula atau Murina", vi: "đặc trưng của dơi mũi nhẵn (Kerivoula) hoặc dơi mũi ống (Murina)", th: "ลักษณะของค้างคาวยอดกล้วย (Kerivoula) หรือค้างคาวจมูกหลอด (Murina)", fil: "karaniwan sa mga woolly bat (Kerivoula) o tube-nosed bat (Murina)" },
+  "woolly bats": { id: "Kerivoula / Murina", ms: "Kerivoula / Murina", vi: "Kerivoula / Murina", th: "Kerivoula / Murina", fil: "Kerivoula / Murina" },
+  "typical of free-tailed or sheath-tailed bats (Molossidae, Emballonuridae)": { id: "khas kelelawar Molossidae atau Emballonuridae", ms: "tipikal kelawar Molossidae atau Emballonuridae", vi: "đặc trưng của dơi thuộc họ Molossidae hoặc Emballonuridae", th: "ลักษณะของค้างคาววงศ์ Molossidae หรือ Emballonuridae", fil: "karaniwan sa mga paniking Molossidae o Emballonuridae" },
+  "free-tailed or sheath-tailed bats": { id: "Molossidae / Emballonuridae", ms: "Molossidae / Emballonuridae", vi: "Molossidae / Emballonuridae", th: "Molossidae / Emballonuridae", fil: "Molossidae / Emballonuridae" },
+  "typical of open-air hunters (noctules, serotines and parti-coloured bats in Europe; free-tailed and sheath-tailed bats in the tropics)": {
+    id: "khas pemburu di udara terbuka (di daerah tropis Molossidae dan Emballonuridae; di Eropa Nyctalus, Eptesicus, dan Vespertilio)",
+    ms: "tipikal pemburu udara terbuka (di kawasan tropika Molossidae dan Emballonuridae; di Eropah Nyctalus, Eptesicus dan Vespertilio)",
+    vi: "đặc trưng của dơi săn mồi nơi thoáng (vùng nhiệt đới: Molossidae và Emballonuridae; châu Âu: Nyctalus, Eptesicus và Vespertilio)",
+    th: "ลักษณะของค้างคาวหากินในที่โล่ง (เขตร้อน: Molossidae และ Emballonuridae; ยุโรป: Nyctalus, Eptesicus และ Vespertilio)",
+    fil: "karaniwan sa mga nanghuhuli sa bukas na himpapawid (sa tropiko: Molossidae at Emballonuridae; sa Europa: Nyctalus, Eptesicus at Vespertilio)" },
+  "open-air hunters": { id: "pemburu di udara terbuka", ms: "pemburu udara terbuka", vi: "dơi săn mồi nơi thoáng", th: "ค้างคาวหากินในที่โล่ง", fil: "mga nanghuhuli sa bukas na himpapawid" },
+  "typical of vesper bats such as pipistrelles, or bent-winged bats (Miniopterus)": {
+    id: "khas Vespertilionidae seperti Pipistrellus, atau Miniopterus",
+    ms: "tipikal Vespertilionidae seperti Pipistrellus, atau Miniopterus",
+    vi: "đặc trưng của họ Dơi muỗi như Pipistrellus, hoặc dơi cánh dài (Miniopterus)",
+    th: "ลักษณะของค้างคาววงศ์ลูกหนู เช่น Pipistrellus หรือค้างคาวปีกพับ (Miniopterus)",
+    fil: "karaniwan sa mga vesper bat gaya ng Pipistrellus, o mga bent-winged bat (Miniopterus)" },
+  "vesper bats such as pipistrelles, or bent-winged bats": { id: "Vespertilionidae seperti Pipistrellus, atau Miniopterus", ms: "Vespertilionidae seperti Pipistrellus, atau Miniopterus", vi: "họ Dơi muỗi như Pipistrellus, hoặc dơi cánh dài", th: "วงศ์ค้างคาวลูกหนู เช่น Pipistrellus หรือค้างคาวปีกพับ", fil: "mga vesper bat gaya ng Pipistrellus, o bent-winged bat" },
+  "typical of vesper bats such as Myotis": { id: "khas Vespertilionidae seperti Myotis", ms: "tipikal Vespertilionidae seperti Myotis", vi: "đặc trưng của họ Dơi muỗi như Myotis", th: "ลักษณะของค้างคาววงศ์ลูกหนู เช่น Myotis", fil: "karaniwan sa mga vesper bat gaya ng Myotis" },
+  "vesper bats such as Myotis": { id: "Vespertilionidae seperti Myotis", ms: "Vespertilionidae seperti Myotis", vi: "họ Dơi muỗi như Myotis", th: "วงศ์ค้างคาวลูกหนู เช่น Myotis", fil: "mga vesper bat gaya ng Myotis" },
+  "open space": { id: "ruang terbuka", ms: "kawasan terbuka", vi: "nơi thoáng", th: "ที่โล่ง", fil: "bukas na lugar" },
+  "edge": { id: "tepi vegetasi", ms: "tepi tumbuhan", vi: "bìa rừng", th: "แนวชายป่า", fil: "gilid ng halamanan" },
+  "clutter": { id: "tempat rimbun", ms: "kawasan padat", vi: "chỗ rậm rạp", th: "ที่รกทึบ", fil: "masukal na lugar" },
+  "over water": { id: "di atas air", ms: "di atas air", vi: "trên mặt nước", th: "เหนือผิวน้ำ", fil: "sa ibabaw ng tubig" },
+  "at roost": { id: "di tempat bertengger", ms: "di tempat bertenggek", vi: "tại nơi dơi trú ngụ", th: "ที่แหล่งเกาะพัก", fil: "sa pahingahan ng paniki" },
+  "static detector": { id: "detektor menetap", ms: "pengesan tetap", vi: "máy dò đặt cố định", th: "เครื่องตั้งอยู่กับที่", fil: "nakapirming detector" },
+  "walked transect": { id: "transek jalan kaki", ms: "transek berjalan kaki", vi: "đi bộ theo tuyến", th: "เดินตามเส้นสำรวจ", fil: "transect na nilalakad" },
+  "hand release": { id: "dilepas dari tangan", ms: "dilepaskan dari tangan", vi: "thả từ tay", th: "ปล่อยจากมือ", fil: "pinakawalan mula sa kamay" },
+  "flight tent or enclosure": { id: "tenda terbang atau kandang", ms: "khemah terbang atau kurungan", vi: "lều bay hoặc chuồng kín", th: "เต็นท์บินหรือกรง", fil: "flight tent o kulungan" },
+  "hand held": { id: "dipegang tangan", ms: "dipegang tangan", vi: "cầm trên tay", th: "ถืออยู่ในมือ", fil: "hawak sa kamay" },
+  "Hungary": { id: "Hungaria", ms: "Hungary", vi: "Hungary", th: "ฮังการี", fil: "Hungary" },
+});
+const FILLED = Object.keys(PATTERNS).map(k => [k, new RegExp("^" + k.replace(/[.*+?^$()|[\]\\]/g, "\\$&").replace(/\{\d\}/g, "(.*?)") + "$", "s")]);
 
 let LANG = "en";
 try { LANG = localStorage.getItem("wildward-lang") || (navigator.language || "en").slice(0, 2); } catch (e) { /* storage blocked: default language */ }
@@ -250,13 +416,14 @@ function t(key, ...args) {
   return s.replace(/\{(\d)\}/g, (_, i) => args[+i] ?? "");
 }
 
-// For texts made by the engine (sound types, scan progress, errors): exact match first, then the patterns.
+// For texts made by the engine (sound types, scan progress, notices, errors): exact match first, then the patterns. What was filled in
+// can be such a text itself ("Scan failed: ...").
 function tr(s) {
   if (LANG === "en" || s == null) return s;
   s = String(s);
   const exact = (I18N[s] && I18N[s][LANG]) || (EXTRA[LANG] && EXTRA[LANG][s]);
   if (exact) return exact;
-  for (const [re, to] of PATTERNS[LANG] || []) if (re.test(s)) return s.replace(re, to);
+  for (const [key, re] of FILLED) { const m = re.exec(s); if (m) return t(key, ...m.slice(1).map(tr)); }
   return s;
 }
 

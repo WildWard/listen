@@ -96,6 +96,15 @@ Object.assign(I18N, {
   "right, {0} of {1}": { id: "benar, {0} dari {1}", ms: "betul, {0} daripada {1}", vi: "đúng, {0} trên {1}", th: "ถูก, {0} จาก {1}", fil: "tama, {0} sa {1}" },
   "Genus right {0}%.": { id: "Genus benar {0}%.", ms: "Genus betul {0}%.", vi: "Đúng chi {0}%.", th: "สกุลถูก {0}%", fil: "Tama ang genus {0}%." },
   "Could not save the label: {0}": { id: "Label tidak bisa disimpan: {0}", ms: "Label tidak dapat disimpan: {0}", vi: "Không lưu được nhãn: {0}", th: "บันทึกป้ายไม่ได้: {0}", fil: "Hindi na-save ang label: {0}" },
+  "\"{0}\" is still in the text field. Enter saves it, Esc clears it.": {
+    id: "\"{0}\" masih ada di kolom teks. Enter menyimpannya, Esc menghapusnya.",
+    ms: "\"{0}\" masih ada dalam ruang teks. Enter menyimpannya, Esc memadamnya.",
+    vi: "\"{0}\" vẫn còn trong ô nhập. Nhấn Enter để lưu, Esc để xóa.",
+    th: "\"{0}\" ยังอยู่ในช่องพิมพ์ กด Enter เพื่อบันทึก กด Esc เพื่อลบ",
+    fil: "Nasa text field pa ang \"{0}\". Enter para i-save, Esc para burahin." },
+  "1 pass still has no label.": { id: "1 lintasan masih belum berlabel.", ms: "1 laluan masih belum dilabel.", vi: "Còn 1 lượt chưa có nhãn.", th: "ยังมี 1 ครั้งที่ไม่มีป้าย", fil: "1 pagdaan pa ang walang label." },
+  "{0} passes still have no label.": { id: "{0} lintasan masih belum berlabel.", ms: "{0} laluan masih belum dilabel.", vi: "Còn {0} lượt chưa có nhãn.", th: "ยังมี {0} ครั้งที่ไม่มีป้าย", fil: "{0} pagdaan pa ang walang label." },
+  "Go through them again": { id: "Periksa lagi", ms: "Semak sekali lagi", vi: "Xem lại các lượt này", th: "ตรวจอีกครั้ง", fil: "Balikan ang mga ito" },
 
   // ---- groups ----
   "Label for group {0}": { id: "Label untuk kelompok {0}", ms: "Label untuk kumpulan {0}", vi: "Nhãn cho nhóm {0}", th: "ป้ายสำหรับกลุ่ม {0}", fil: "Label para sa grupo {0}" },

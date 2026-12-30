@@ -317,6 +317,7 @@ function showReference() {
   if ($("#forget")) $("#forget").onclick = () => go("");
   $("#back").onclick = render;
   const ask = async folder => {
+    await Q.chain;
     const res = await post("/api/second_opinion", { folder });
     if (!res.error) showScanning();
   };
@@ -375,7 +376,7 @@ function showScanning() {
 }
 
 async function loadSurvey() {
-  survey = await (await fetch("/api/survey")).json();
+  arrived(await (await fetch("/api/survey")).json());
   Q.order = null; Q.back = false; expanded.clear(); unpicked.clear();   // pass numbers belong to one survey only
   chrome(true);
   if (!survey.passes.length && view === "quick") view = "todo";
@@ -384,9 +385,16 @@ async function loadSurvey() {
   if (survey.notice) toast(tr(survey.notice), 12000);
 }
 
+// the survey as the server has it now, with the labels that are still on their way to it
+function arrived(res) {
+  survey = res;
+  Q.saved = res.passes.map(p => p.label);
+  for (const [pid, l] of Q.pending) survey.passes[pid].label = l;
+}
+
 function toast(msg, ms = 4500, button) {
   const box = $("#toast");
-  box.textContent = msg;
+  box.textContent = msg; box._go = button && button.go;
   if (button) { const b = document.createElement("button"); b.className = "undo"; b.textContent = button.text; b.onclick = () => { box.style.display = "none"; button.go(); }; box.append(b); }
   box.style.display = "block"; clearTimeout(box._h); box._h = setTimeout(() => box.style.display = "none", ms);
 }
@@ -396,17 +404,50 @@ const undo = [];
 const NOT_A_BAT = "Not a bat", UNKNOWN = "Unknown (not in library)";
 const isName = l => l && l !== NOT_A_BAT && !l.startsWith("Unknown");
 const labelText = l => isName(l) ? `<i class="tx">${esc(l)}</i>` : esc(tr(l));
-function remember(ids) { undo.push({ ids, labels: ids.map(i => survey.passes[i].label || null) }); if (undo.length > 50) undo.shift(); }
-async function undoLast() {
-  await Q.chain;   // labels still on their way first
-  const u = undo.pop();
-  if (!u) return toast(t("Nothing to undo."));
-  const res = await post("/api/label", { passes: u.ids, labels: u.labels });
-  if (res.error) return;
-  survey = res;
-  if (view === "quick" && u.ids.length === 1 && Q.order) { const at = Q.order.indexOf(u.ids[0]); if (at >= 0) { Q.pos = at; Q.back = true; Q.lastPlayed = null; Q.session = Math.max(0, Q.session - 1); } }
-  render(); toast(t("Undone: {0} passes are back as they were.", u.ids.length));
+function remember(ids) {
+  undo.push({ ids, labels: ids.map(i => survey.passes[i].label || null) }); if (undo.length > 50) undo.shift();
+  if ($("#toast")._go === undoLast) $("#toast").style.display = "none";   // its Undo would take back this step, not the one it speaks of
 }
+async function undoLast() {
+  let u;
+  do u = undo.pop(); while (u && u.ids.every((i, n) => (survey.passes[i].label || null) === u.labels[n]));   // a label that could not be saved left nothing to take back
+  if (!u) return toast(t("Nothing to undo."));
+  if (!await give(u.ids, u.labels)) return;
+  toast(t("Undone: {0} passes are back as they were.", u.ids.length));
+  if (covered() || typing()) return;
+  if (view === "quick" && u.ids.length === 1 && Q.order) { const at = Q.order.indexOf(u.ids[0]); if (at >= 0) { Q.pos = at; Q.back = true; Q.lastPlayed = null; Q.session = Math.max(0, Q.session - 1); } }
+  render();
+}
+
+// ================= labels on their way to the server =================
+// Every label goes this way, from Quick review, the groups or Undo: one request after another, in the order they were given.
+// Whatever must not overtake a label (opening another survey, exporting, learning) waits for Q.chain.
+function give(ids, labels) {
+  ids.forEach((i, n) => { survey.passes[i].label = labels[n]; Q.pending.set(i, labels[n]); });
+  return Q.chain = Q.chain.catch(() => { }).then(send);
+}
+async function send() {
+  if (!Q.pending.size) return Q.ok;   // went out together with the one before
+  const sent = new Map(Q.pending);
+  const res = await post("/api/label", { passes: [...sent.keys()], labels: [...sent.values()] });
+  for (const [pid, l] of sent) if (Q.pending.get(pid) === l) Q.pending.delete(pid);
+  if (!res.error) arrived(res);
+  else {
+    for (const pid of sent.keys()) if (!Q.pending.has(pid)) survey.passes[pid].label = Q.saved[pid];
+    toast(t("Could not save the label: {0}", tr(res.error)), 12000);
+  }
+  if (!covered()) typing() ? renderHeader() : render();
+  return Q.ok = !res.error;
+}
+// An answer can come in at any moment. It must not draw over another screen (the start page, the library, a scan, the exported files),
+// nor take the field away from somebody who is typing: the next letters would be taken for shortcuts.
+const covered = () => !!$("#main > .start:not(.qr)");
+const typing = () => !!document.activeElement && document.activeElement.matches("#main input:not([type=checkbox]), #main select");
+
+// the window closes with labels still waiting: hand them over on the way out
+window.addEventListener("pagehide", () => {
+  if (survey && Q.pending.size) navigator.sendBeacon("/api/label", new Blob([JSON.stringify({ survey: survey.id, passes: [...Q.pending.keys()], labels: [...Q.pending.values()] })], { type: "application/json" }));
+});
 
 function renderHeader() {
   const P = survey.passes, reviewed = P.filter(p => p.label).length;
@@ -421,7 +462,23 @@ function renderHeader() {
   $("#tabs").innerHTML = tabs.map(([k, l, n]) => `<button data-view="${k}" aria-pressed="${view === k}">${t(l)}${n != null ? `<span class="n">${n}</span>` : ""}</button>`).join("");
 }
 
+// The screen is drawn anew whenever Listen has learned something, and nobody may lose their place by that: a half-typed name stays, and a
+// button reached with Tab keeps the focus, or the next Enter would confirm a suggestion instead of pressing it.
+const sign = el => [el.id, el.className, JSON.stringify(el.dataset)].join();   // by which a button or a field is found again
 function render() {
+  const at = document.activeElement, pass = Q.shown, again = el => [...document.querySelectorAll(el.tagName)].find(x => sign(x) === sign(el));
+  const typed = [...document.querySelectorAll("#main input[type=text]")].filter(f => f.value !== f.defaultValue);
+  draw();
+  const next = pass !== Q.shown;   // another pass is on the screen
+  for (const f of typed) { const now = again(f); if (now && !(next && f.id === "qtype")) now.value = f.value; }
+  if (!at || at.isConnected || !at.matches("button, input[type=checkbox]") || next && at.matches(".confirm")) return;   // after Confirm, Enter confirms the next one
+  const same = next && at.dataset.qlabel ? null : again(at);   // a second press must not give a pass nobody has looked at the same label
+  const to = same && !same.disabled ? same : $(".playbig");
+  if (to) to.focus({ preventScroll: true });
+}
+
+function draw() {
+  Q.shown = null;
   renderHeader();
   if (view === "quick") return renderQuick();
   const P = survey.passes;
@@ -443,7 +500,9 @@ function render() {
 // ================= Quick review: one pass at a time, keyboard first =================
 // The queue is fixed when the screen opens (biggest teaching value first), so passes don't jump around
 // while Listen retrains after every label. Labels are saved in the background, one after another.
-const Q = { order: null, pos: 0, session: 0, started: null, pending: new Map(), chain: Promise.resolve(), autoplay: false, lastPlayed: null };
+// shown: the pass on the screen. pending: labels on their way (run.py asks for them when the window closes). saved: the labels as the server has them.
+// ok: the last request got through.
+const Q = { order: null, pos: 0, shown: null, session: 0, started: null, pending: new Map(), saved: [], ok: true, chain: Promise.resolve(), autoplay: false, lastPlayed: null };
 try { Q.autoplay = localStorage.getItem("wildward-autoplay") === "1"; } catch (e) { /* default off: bat calls are loud */ }
 
 function buildQueue() {
@@ -478,12 +537,14 @@ function renderQuick() {
   const p = quickPass();
   if (!survey.passes.length) { $("#main").innerHTML = `<p class="empty">${t("No bat passes found in this folder.")}</p>`; return; }
   if (!p) {
-    $("#main").innerHTML = `<section class="start" style="text-align:center"><p class="eyebrow">${t("Quick review")}</p>
-      <h2>${t("Everything is reviewed. Export the results when you're ready.")}</h2>
+    const open = survey.passes.filter(x => !x.label).length;   // skipped, or the label could not be saved
+    $("#main").innerHTML = `<section class="start qr" style="text-align:center"><p class="eyebrow">${t("Quick review")}</p>
+      <h2>${!open ? t("Everything is reviewed. Export the results when you're ready.") : open === 1 ? t("1 pass still has no label.") : t("{0} passes still have no label.", open)}</h2>
       <p class="hint" style="margin:10px auto 22px">${Q.session ? t("You labelled {0} passes in this session.", Q.session) : ""}</p>
-      <p style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap"><button class="btn" data-export="1">${t("Export")}</button><button class="btn ghost" data-qback="1">${t("Back")} <kbd>←</kbd></button></p></section>`;
+      <p style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">${open ? `<button class="btn" data-view="quick">${t("Go through them again")}</button>` : ""}<button class="btn ${open ? "ghost" : ""}" data-export="1">${t("Export")}</button><button class="btn ghost" data-qback="1" aria-keyshortcuts="ArrowLeft" ${Q.pos ? "" : "disabled"}>${t("Back")} <kbd>←</kbd></button></p></section>`;
     return;
   }
+  Q.shown = p.id;
   const m = p.measures || {}, fc = m.f_char_khz ?? p.peak_khz, left = Q.order.length - Q.pos;
   const pr = primary(p), alts = (p.top || []).filter(a => !pr || a[0] !== pr.label).slice(0, 3);
   const known = (survey.known_species || []).length;
@@ -527,10 +588,10 @@ function renderQuick() {
         ${pr ? `<button class="btn confirm" data-qlabel="${esc(pr.label)}" aria-keyshortcuts="Enter">${t("Confirm")} <kbd>Enter</kbd></button>` : "<span></span>"}
         <div class="row2">
           ${alts.map((a, i) => `<button class="alt" data-qlabel="${esc(a[0])}" aria-keyshortcuts="${i + 1}"><kbd>${i + 1}</kbd><em>${esc(tr(a[0]))}</em>${known >= 5 && pr ? `<small>${pct99(a[1])}%</small>` : ""}</button>`).join("")}
-          <input class="field" id="qtype" type="text" list="species" placeholder="${t("Another species or genus…")}" aria-label="${t("Type a species or genus, then press Enter")}" aria-keyshortcuts="/">
+          <input class="field" id="qtype" type="text" list="species" placeholder="${t("Another species or genus…")}" aria-label="${t("Type a species or genus, then press Enter")}" aria-keyshortcuts="${pr || p.label ? "/" : "/ Enter"}">
           <button class="btn ghost" data-qlabel="Unknown (not in library)" aria-keyshortcuts="N" title="${t("For bats that aren't in your library. WildWard learns to send similar passes here instead of guessing a wrong species.")}">${t("Not in my library")} <kbd>N</kbd></button>
           <button class="btn ghost" data-qlabel="${NOT_A_BAT}" aria-keyshortcuts="X" title="${t("Insects, rain or electronic noise. It is left out of all counts and exports, and Listen learns to recognise it.")}">${t("Not a bat")} <kbd>X</kbd></button>
-          <button class="btn ghost" data-qskip="1" aria-keyshortcuts="S">${t("Skip")} <kbd>S</kbd></button>
+          <button class="btn ghost" data-qskip="1" aria-keyshortcuts="${!pr && p.label ? "S Enter" : "S"}">${t("Skip")} <kbd>S</kbd></button>
           <button class="btn ghost" data-qback="1" aria-keyshortcuts="ArrowLeft" ${Q.pos ? "" : "disabled"}>${t("Back")} <kbd>←</kbd></button>
         </div>
       </div>
@@ -577,58 +638,65 @@ const abbr = sp => { const w = sp.split(" "); return w.length > 1 && !sp.startsW
 function playPass(id) { const a = $("#player"); a.src = `/media/${id}.wav`; a.play().catch(() => { /* autoplay blocked until the first click */ }); }
 
 function quickLabel(label) {
-  const p = quickPass();
+  const p = survey.passes[Q.shown];   // the pass on the screen, whatever has come in since it was drawn
   if (!p || !label) return;
   remember([p.id]);
   if (!p.label) Q.session++;
   Q.started = Q.started || Date.now();
-  p.label = label;   // shown at once; the server confirms and retrains in the background
-  Q.pending.set(p.id, label);
-  Q.back = false; Q.pos++;
-  Q.chain = Q.chain.then(async () => {
-    if (!Q.pending.size) return;   // went out together with the one before
-    const sent = new Map(Q.pending);
-    const res = await post("/api/label", { passes: [...sent.keys()], labels: [...sent.values()] });
-    for (const [pid, l] of sent) if (Q.pending.get(pid) === l) Q.pending.delete(pid);
-    if (!res.error) survey = res;
-    for (const [pid, l] of Q.pending) survey.passes[pid].label = l;   // given while this was on its way
-    if (res.error) { for (const pid of sent.keys()) if (!Q.pending.has(pid)) survey.passes[pid].label = null; toast(t("Could not save the label: {0}", tr(res.error)), 12000); }
-    if (view === "quick" && !(document.activeElement && document.activeElement.id === "qtype")) render(); else renderHeader();
-  });
+  give([p.id], [label]);   // shown at once; the server confirms and retrains in the background
+  Q.back = false; Q.pos = Q.order.indexOf(p.id) + 1;
   render();
 }
-
-// the window closes with labels still waiting: hand them over on the way out
-window.addEventListener("pagehide", () => {
-  if (survey && Q.pending.size) navigator.sendBeacon("/api/label", new Blob([JSON.stringify({ survey: survey.id, passes: [...Q.pending.keys()], labels: [...Q.pending.values()] })], { type: "application/json" }));
-});
 
 function quickBack() {
   if (!Q.pos) return;
   Q.pos--; Q.back = true; Q.lastPlayed = null; render();
 }
 
+// The keys as they stand on the buttons. With a Thai or Cyrillic keyboard switched on they give other characters, in Thai the key 2 gives "/":
+// then the place of the key counts.
+const PLACE = { KeyN: "N", KeyX: "X", KeyS: "S", KeyT: "T", KeyZ: "Z", Slash: "/", Digit1: "1", Digit2: "2", Digit3: "3" };
+const ALSO = { " ": "Space", T: "/", ArrowRight: "S", Backspace: "ArrowLeft" };
+function keyName(e) {
+  const k = e.key || "", foreign = /[^ -~]/.test(k) || /^Digit/.test(e.code) && !e.shiftKey && !/\d/.test(k);
+  const name = foreign && PLACE[e.code] || (k.length === 1 ? k.toUpperCase() : k);
+  return ALSO[name] || name;
+}
+
+let mouse = false;   // was the last thing done with the mouse?
 document.addEventListener("keydown", e => {
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && survey && !e.target.matches("input[type=text], textarea")) { e.preventDefault(); undoLast(); return; }
-  if (view !== "quick" || !survey || !$(".qr") || e.ctrlKey || e.metaKey || e.altKey) return;
-  const typing = e.target.matches("input[type=text], select, textarea");
-  if (typing) {
-    if (e.target.id === "qtype" && e.key === "Enter") { e.preventDefault(); const v = e.target.value.trim(); if (v) quickLabel(v); else toast(t("Type a species or genus first.")); }
-    if (e.key === "Escape") e.target.blur();
+  const key = keyName(e), at = e.target, field = $("#qtype"), focused = at.matches("button") && (key === "Enter" || key === "Space");
+  mouse = false;
+  if (focused && e.repeat) { e.preventDefault(); return; }   // held down, a button is pressed once
+  if ((e.ctrlKey || e.metaKey) && key === "Z" && survey && !at.matches("input[type=text], textarea")) { e.preventDefault(); if (!e.repeat) undoLast(); return; }
+  if (!$(".qr") || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (key === "Escape") { at.blur(); if (at === field) { field.value = ""; render(); } return; }
+  if (at.matches("input[type=text], select, textarea")) {
+    if (at !== field) return;
+    if (e.repeat && (key === "Enter" || key === "/" && !field.value)) e.preventDefault();   // the key that led into the field, held too long
+    else if (key === "Enter") { e.preventDefault(); const v = field.value.trim(); if (v) quickLabel(v); else toast(t("Type a species or genus first.")); }
     return;
   }
-  const p = quickPass(), pr = p && primary(p);
-  const alts = p ? (p.top || []).filter(a => !pr || a[0] !== pr.label).slice(0, 3) : [];
-  const k = e.key;
-  if (k === "Enter" && p) { e.preventDefault(); if (Q.back && p.label && !pr) { Q.back = false; Q.pos++; render(); } else if (pr) quickLabel(pr.label); else $("#qtype").focus(); }
-  else if (/^[1-3]$/.test(k) && alts[+k - 1]) quickLabel(alts[+k - 1][0]);
-  else if ((k === "n" || k === "N") && p) quickLabel(UNKNOWN);
-  else if ((k === "x" || k === "X") && p) quickLabel(NOT_A_BAT);
-  else if ((k === "s" || k === "S" || k === "ArrowRight") && p) { Q.back = false; Q.pos++; Q.lastPlayed = null; render(); }
-  else if (k === "ArrowLeft" || k === "Backspace") { e.preventDefault(); quickBack(); }
-  else if (k === " " && p) { e.preventDefault(); playPass(p.id); }
-  else if (k === "/" || k === "t" || k === "T") { e.preventDefault(); $("#qtype") && $("#qtype").focus(); }
+  if (key === "Space" && at.matches("input[type=checkbox]")) return;
+  // The button that has the focus takes Enter and Space. Any other key presses the button that shows it, so it always does what stands on the screen.
+  const to = focused ? at : [...document.querySelectorAll(".qr [aria-keyshortcuts]")].find(b => b.getAttribute("aria-keyshortcuts").split(" ").includes(key));
+  if (!to) return;
+  const name = field && field.value.trim();
+  if (name && to !== field && (focused ? to.dataset.qlabel : !to.dataset.qplay)) {   // a name that was typed comes first: no key stores anything else or moves on
+    e.preventDefault(); field.focus(); toast(t("\"{0}\" is still in the text field. Enter saves it, Esc clears it.", name), 9000); return;
+  }
+  if (focused) return;   // the browser presses it
+  e.preventDefault();
+  if (e.repeat && !to.dataset.qskip && !to.dataset.qback) return;   // held down too long: nobody has seen the next pass yet
+  if (to === field) field.focus(); else to.click();
 });
+// After a mouse click no button keeps the focus, so Enter goes on confirming. Only a half-typed name keeps it: listen again, then type on.
+document.addEventListener("mousedown", e => {
+  mouse = true;
+  const at = document.activeElement;
+  if (at && at.id === "qtype" && at.value && e.target.closest("button, img")) e.preventDefault();
+}, true);
+document.addEventListener("click", () => { const at = document.activeElement; if (mouse && at && at.matches("button, #autoplay")) at.blur(); }, true);
 
 // ================= group review =================
 function groupHtml(c) {
@@ -783,7 +851,7 @@ async function saveContext(site) {
   document.querySelectorAll(`[data-ctx="${CSS.escape(site)}"]`).forEach(el => { if (el.value !== "") ctx[el.dataset.field] = el.value; });
   const res = await post("/api/context", { site, context: ctx });
   if (res.error) return;
-  survey = res;
+  arrived(res);
   if (document.activeElement && document.activeElement.dataset.field === "clock_h") render();
   toast(t("Recording conditions saved."));
 }
@@ -847,7 +915,7 @@ document.addEventListener("click", async e => {
     if (folder) $("#" + el.dataset.browse).value = folder;
   }
   if (el.dataset.play) playPass(el.dataset.play);
-  if (el.dataset.qplay) { const p = quickPass(); if (p) playPass(p.id); }
+  if (el.dataset.qplay) playPass(Q.shown);
   if (el.dataset.qlabel) quickLabel(el.dataset.qlabel);
   if (el.dataset.qskip) { Q.back = false; Q.pos++; Q.lastPlayed = null; render(); }
   if (el.dataset.qback) quickBack();
@@ -857,17 +925,16 @@ document.addEventListener("click", async e => {
   if (el.dataset.pick) { const id = +el.dataset.pick; el.checked ? unpicked.delete(id) : unpicked.add(id); el.closest(".pass").classList.toggle("off", !el.checked); const box = el.closest(".cluster").querySelector("[data-label]"), n = groupAim(survey.clusters.find(c => c.id === +box.dataset.label)).length; box.textContent = n === 1 ? t("Label 1 pass") : t("Label {0} passes", n); }
   const act = ["label", "clear", "unknown", "noise", "agree"].find(k => el.dataset[k]);
   if (act) {
-    const id = +el.dataset[act], c = survey.clusters.find(c => c.id === id);
-    const label = { clear: () => null, unknown: () => UNKNOWN, noise: () => NOT_A_BAT, agree: () => el.dataset.name, label: () => document.querySelector(`[data-input="${id}"]`).value.trim() }[act]();
+    const id = +el.dataset[act], c = survey.clusters.find(c => c.id === id), field = document.querySelector(`[data-input="${id}"]`);
+    const label = { clear: () => null, unknown: () => UNKNOWN, noise: () => NOT_A_BAT, agree: () => el.dataset.name, label: () => field.value.trim() }[act]();
     if (act === "label" && !label) { toast(t("Type a species or genus first.")); return; }
     const ids = groupAim(c);
     if (!ids.length) { toast(t("Tick at least one pass.")); return; }
-    el.disabled = true;
+    el.disabled = true; field.defaultValue = field.value;   // used: not to be kept when the group is drawn again
     remember(ids);
-    const res = await post("/api/label", { passes: ids, label });
-    if (res.error) { undo.pop(); el.disabled = false; return; }
-    survey = res;
-    render(); toast(label ? t("Labelled {0} passes as {1}.", ids.length, tr(label)) : t("Cleared {0} labels.", ids.length), 7000, { text: t("Undo"), go: undoLast });
+    const step = undo[undo.length - 1];
+    if (!await give(ids, ids.map(() => label))) { el.disabled = false; return; }
+    if (undo[undo.length - 1] === step) toast(label ? t("Labelled {0} passes as {1}.", ids.length, tr(label)) : t("Cleared {0} labels.", ids.length), 7000, { text: t("Undo"), go: undoLast });
   }
 });
 $("#export").onclick = async () => {
