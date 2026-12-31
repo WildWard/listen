@@ -837,7 +837,7 @@ def test_the_day_a_file_was_copied_is_no_night():
 
 def test_a_library_on_a_disk_that_is_not_there_is_named():
     d, lib = folder(("a.wav", dict(bats=[(.5, 50)]))), folder(("Myotis muricola/a.wav", dict(bats=[(.5, 50)])), ("Hipposideros larvatus/a.wav", dict(bats=[(.5, 90)]))); s = scan(d); s.set_reference(lib, 1, progress=lambda m: None)
-    lib.rename(lib.with_name(lib.name + " away")); assert f"The reference library {lib} is not there" in (engine.Survey(d).notice or "")
+    lib.rename(lib.with_name(lib.name + " away")); n = engine.Survey(d).notice or ""; assert n.startswith("The reference library ") and f"{lib.name} is not there" in n, n
 
 
 def test_a_path_in_quotes_is_a_path():

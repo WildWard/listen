@@ -136,7 +136,8 @@ def test_the_shortcut_works_for_every_user_name():
             if (app / "started.txt").exists() and (app / "started.txt").stat().st_size:
                 break
             time.sleep(.05)
-        assert (app / "started.txt").read_text(encoding="utf8") == f"{app}|{app / 'run.py'}|--app", user
+        at, what, how = (app / "started.txt").read_text(encoding="utf8").split("|")   # Windows may write C:/Users/RUNNER~1 for the same folder
+        assert (Path(at).resolve(), Path(what).resolve(), how) == (app.resolve(), (app / "run.py").resolve(), "--app"), user
 
 
 def test_without_a_shortcut_the_setup_still_ends_well():
