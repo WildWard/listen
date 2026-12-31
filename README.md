@@ -52,7 +52,7 @@ Windows may warn that it does not know the publisher, because the app is not sig
 
 To remove it, delete the folder, the desktop shortcut, and in your user folder `.cache\kagglehub\models\google\bird-vocalization-classifier` (the sound model, about 400 MB) and whatever starts with `.wildward-listen` (a small log, and about 30 MB of the window's own files with your settings).
 
-**Mac** (M1 or newer): right-click `install-mac.command`, choose **Open**, then start `WildWard Listen.command`. Nobody has tried this on a real Mac yet.
+**Mac** (M1 or newer): right-click `install-mac.command`, choose **Open**, then start `WildWard Listen.command`. The installer and its self-test run through on GitHub's test Mac with Apple silicon. We don't know of anybody yet who has worked with Listen on a Mac.
 
 **Python users** (3.12):
 
