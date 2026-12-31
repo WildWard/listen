@@ -996,6 +996,228 @@ def test_echoes_are_not_calls():
     assert s["n_calls"] == 10 and abs(s["interval_ms"] - 100) < 3 and 8 < s["duration_ms"] < 20, s
 
 
+# ---------- recordings another program was still writing, and one that was replaced in the middle of a folder ----------
+
+NIGHT = [(.5, 45), (2.0, 60), (3.5, 90)]
+
+
+def half(path: Path, seconds: float = 3.0, bats=NIGHT, seed: int = 7) -> bytes:
+    """Write only the beginning of a recording of 5 seconds, as a detector or a copy leaves it that is not done. Returns the whole one."""
+    whole = recording(path, bats, seconds=5, seed=seed).read_bytes(); x, sr = sf.read(path, dtype="int16"); sf.write(path, x[:int(seconds * sr)], sr, subtype="PCM_16"); return whole
+
+
+def by_tone(s) -> list:
+    return sorted((p["file"].replace("\\", "/"), round(p["measures"]["f_char_khz"]), p["label"]) for p in s.passes)
+
+
+def in_order(s) -> None:
+    """Every pass has its own number, its own row of numbers and its own picture."""
+    assert [p["id"] for p in s.passes] == list(range(len(s.passes))) and len(s.emb) == len(s.passes) == len({(s.media / f"{s.picture(p['id'])}.png").read_bytes() for p in s.passes})
+    fresh = engine.Survey(Path(tempfile.mkdtemp())); [shutil.copy2(s.folder / p["file"], fresh.folder / Path(p["file"]).name) for p in s.passes if (s.folder / p["file"]).exists()]; fresh.scan(progress=lambda m: None)
+    want = {(p["file"], p["start"]): ((fresh.media / f"{p['id']}.png").read_bytes(), fresh.emb[p["id"]]) for p in fresh.passes}
+    for p in s.passes:
+        if (s.folder / p["file"]).exists(): pic, row = want[(Path(p["file"]).name, p["start"])]; assert (s.media / f"{s.picture(p['id'])}.png").read_bytes() == pic and np.allclose(s.emb[p["id"]], row, atol=1e-5), p
+
+
+def test_a_recording_that_grows_while_it_is_read_is_tried_again():
+    d = folder(("a.wav", dict(bats=[(.5, 50)]))); whole = half(d / "b.wav"); real = detect.find_in
+    def writing(rec, rel):   # the other program goes on writing while Listen looks for bats
+        if rel == "b.wav": (d / "b.wav").write_bytes(whole)
+        return real(rec, rel)
+    detect.find_in = writing
+    try: s = scan(d)
+    finally: detect.find_in = real
+    assert by_tone(s) == [("a.wav", 50, None)] and len(s.emb) == 1 and [(k["file"], "still writing" in k["reason"]) for k in s.skipped] == [("b.wav", True)], (by_tone(s), s.skipped)
+    s = open_(d); assert by_tone(s) == [("a.wav", 50, None), ("b.wav", 45, None), ("b.wav", 60, None), ("b.wav", 90, None)] and not s.skipped and s.notice is None; in_order(s)
+
+
+def test_a_recording_that_failed_while_it_was_written_is_tried_again():
+    """It was complete a moment after Listen gave up. The size and date of the complete one must not count as tried."""
+    d = folder(("a.wav", dict(bats=[(.5, 50)]))); whole = recording(d / "b.wav", [(.5, 60)]).read_bytes(); (d / "b.wav").write_bytes(b"RIFF"); real = metadata.read
+    def reads(path):
+        if Path(path).name == "b.wav": (d / "b.wav").write_bytes(whole); raise ValueError("cut short")
+        return real(path)
+    metadata.read = reads
+    try: s = scan(d)
+    finally: metadata.read = real
+    assert len(s.passes) == 1 and s.skipped[0]["file"] == "b.wav"; assert by_tone(open_(d)) == [("a.wav", 50, None), ("b.wav", 60, None)]
+
+
+def test_the_whole_recording_takes_the_place_of_its_beginning():
+    """The other program had paused. Nothing counts twice, and every label is on its pass again."""
+    d = folder(("a.wav", dict(bats=[(.5, 75)])), ("c.wav", dict(bats=[(.5, 30)], seed=2))); whole = half(d / "b.wav"); s = scan(d); assert [p["file"] for p in s.passes] == ["a.wav", "b.wav", "b.wav", "c.wav"]
+    s.passes[1]["suggestion"], s.passes[1]["confidence"] = "Myotis ater", .9
+    s.label([1], "Myotis muricola"); s.label([2], names.NOT_A_BAT); s.label([3], "Mops plicatus"); s.big_spectrogram(3); check = s.passes[1]["check"]; (d / "b.wav").write_bytes(whole)
+    s = open_(d); assert by_tone(s) == [("a.wav", 75, None), ("b.wav", 45, "Myotis muricola"), ("b.wav", 60, names.NOT_A_BAT), ("b.wav", 90, None), ("c.wav", 30, "Mops plicatus")] and not s.lost, (by_tone(s), s.lost)
+    assert s.notice.startswith("2 of your 2 labels were put back") and next(p for p in s.passes if p["label"] == "Myotis muricola")["check"] == check and s.files["b.wav"]["seconds"] == 5; in_order(s)
+    assert len(list((d / ".wildward").glob("media*"))) == 1; again = open_(d); assert by_tone(again) == by_tone(s) and again.notice is None
+    s = open_(d, rescan=True); assert by_tone(s) == by_tone(again) and not s.lost
+
+
+def test_the_only_recording_of_a_survey_may_grow_too():
+    d = Path(tempfile.mkdtemp()); whole = half(d / "b.wav"); scan(d).label([0, 1], "Myotis muricola"); (d / "b.wav").write_bytes(whole)
+    s = open_(d); assert by_tone(s) == [("b.wav", 45, "Myotis muricola"), ("b.wav", 60, "Myotis muricola"), ("b.wav", 90, None)] and not s.lost; in_order(s)
+
+
+def test_labels_wait_when_the_scan_of_the_whole_recording_stops():
+    d = folder(("a.wav", dict(bats=[(.5, 75)]))); whole = half(d / "b.wav"); s = scan(d); s.label([1], "Myotis muricola"); s.label([2], "Mops plicatus"); (d / "b.wav").write_bytes(whole)
+    recording(d / "0.wav", [(.5, 30)], seed=4)
+    s = engine.Survey(d); s.scan(progress=lambda m: None, report=lambda n, total, left: setattr(s, "stop", True)); assert s.stop   # after the new one, before b.wav
+    s = engine.Survey(d); assert by_tone(s) == [("a.wav", 75, None)] and sorted(o["label"] for o in s.lost) == ["Mops plicatus", "Myotis muricola"] and s.pending() == ["0.wav", "b.wav"]
+    s = open_(d); assert by_tone(s) == [("0.wav", 30, None), ("a.wav", 75, None), ("b.wav", 45, "Myotis muricola"), ("b.wav", 60, "Mops plicatus"), ("b.wav", 90, None)] and not s.lost; in_order(s)
+
+
+def test_a_whole_recording_that_vanished_or_grew_on_keeps_its_labels():
+    d = folder(("a.wav", dict(bats=[(.5, 75)]))); whole = half(d / "b.wav"); scan(d).label([1, 2], "Myotis muricola"); half(d / "b.wav", 4); s = engine.Survey(d); s.follow_moves(); assert len(s.passes) == 1 and len(s.lost) == 2
+    (d / "b.wav").unlink()   # gone before anybody read it
+    s = open_(d); assert by_tone(s) == [("a.wav", 75, None)] and len(s.lost) == 2; s = open_(d, rescan=True); assert len(s.lost) == 2 and "0 of your 2" in s.notice
+    recording(d / "b.wav", [(.5, 45)], seconds=5, seed=30); s = open_(d); assert by_tone(s) == [("a.wav", 75, None), ("b.wav", 45, None)] and len(s.lost) == 2   # another one with that name gets nothing
+    (d / "b.wav").unlink(); (d / "River").mkdir(); (d / "River" / "b.wav").write_bytes(whole)      # it is back, longer still and in another folder
+    s = open_(d); assert [x for x in by_tone(s) if x[0] == "River/b.wav"] == [("River/b.wav", 45, "Myotis muricola"), ("River/b.wav", 60, "Myotis muricola"), ("River/b.wav", 90, None)] and not s.lost, (by_tone(s), s.lost)
+
+
+def test_a_whole_recording_that_cannot_be_read_keeps_its_labels():
+    d = folder(("a.wav", dict(bats=[(.5, 75)]))); whole = half(d / "b.wav"); scan(d).label([1, 2], "Myotis muricola"); (d / "b.wav").write_bytes(whole); real = engine.Survey._read_file
+    def fails(self, rel, *a): raise PermissionError(13, "in use")
+    engine.Survey._read_file = fails
+    try: s = open_(d); assert len(s.passes) == 1 and len(s.lost) == 2 and s.notice.startswith("0 of your 2 labels")
+    finally: engine.Survey._read_file = real
+    s = open_(d); assert [p["label"] for p in s.passes if p["file"] == "b.wav"] == ["Myotis muricola"] * 2 + [None] and not s.lost
+
+
+def test_only_the_same_beginning_is_the_same_recording():
+    """Shorter now, longer with another beginning, or a survey that does not know the exact length: another recording, as always."""
+    def after(change, forget=False):
+        d = folder(("a.wav", dict(bats=[(.5, 75)]))); whole = half(d / "b.wav"); s = scan(d); s.label([1, 2], "Myotis muricola")
+        if forget: j = json.loads(s.state_path.read_text(encoding="utf8")); [i.pop("frames") for i in j["files"].values()]; s.state_path.write_text(json.dumps(j), encoding="utf8")
+        change(d / "b.wav", whole); s = open_(d); assert "1 recordings were replaced" in s.notice and sum("(replaced " in p["file"] and p["label"] == "Myotis muricola" for p in s.passes) == 2 and not s.lost, by_tone(s)
+        return [round(p["measures"]["f_char_khz"]) for p in s.passes if p["file"] == "b.wav" and not p["label"]]
+    assert after(lambda f, whole: half(f, 1.5)) == [45]
+    assert after(lambda f, whole: recording(f, NIGHT, seconds=5, seed=8)) == [45, 60, 90]   # the same bats at the same moments, but not the same sound
+    assert after(lambda f, whole: f.write_bytes(whole), forget=True) == [45, 60, 90]
+
+
+def test_a_grown_recording_on_a_card_that_cannot_be_written_stays_as_it_was():
+    d = folder(("a.wav", dict(bats=[(.5, 75)]))); whole = half(d / "b.wav"); scan(d).label([1, 2], "Myotis muricola"); (d / "b.wav").write_bytes(whole); real, kept = engine._write, (d / ".wildward" / "survey.json").read_bytes()
+    for fails in ("embeddings", "survey.json"):
+        def full(path, *a, **k): return (_ for _ in ()).throw(OSError(28, "No space left on device")) if path.name.startswith(fails) else real(path, *a, **k)
+        engine._write = full
+        try: s = engine.Survey(d); s.follow_moves()
+        finally: engine._write = real
+        assert len(s.passes) == len(s.emb) == 3 and not s.lost and (d / ".wildward" / "survey.json").read_bytes() == kept and s._data_files(s.data)[0].exists() and len(list((d / ".wildward").glob("media*"))) == 1
+    s = open_(d); assert [p["label"] for p in s.passes if p["file"] == "b.wav"] == ["Myotis muricola"] * 2 + [None]
+
+
+def test_a_grown_recording_beside_moved_and_replaced_ones():
+    d = folder(("a.wav", dict(bats=[(.5, 75)])), ("c.wav", dict(bats=[(.5, 30)], seed=2)), ("e.wav", dict(bats=[(.5, 100)], seed=3))); whole = half(d / "b.wav"); s = scan(d)
+    for p in s.passes: s.label([p["id"]], f"Bat {p['file'][0]}")
+    (d / "b.wav").write_bytes(whole); (d / "a.wav").rename(d / "z.wav"); recording(d / "c.wav", [(.5, 50)], seed=12); os.utime(d / "c.wav", (1.9e9, 1.9e9))
+    s = open_(d); assert [(f.split(" ")[0], k, l) for f, k, l in by_tone(s)] == [("b.wav", 45, "Bat b"), ("b.wav", 60, "Bat b"), ("b.wav", 90, None), ("c", 30, "Bat c"), ("c.wav", 50, None), ("e.wav", 100, "Bat e"), ("z.wav", 75, "Bat a")], by_tone(s)
+    assert not s.lost and "were replaced" in s.notice; in_order(s)
+
+
+def grow(d: Path, name: str, whole: bytes, seconds: float) -> None:
+    (d / name).write_bytes(whole[:44 + int(seconds * 384_000) * 2])
+
+
+def test_of_two_labels_for_one_pass_the_newest_counts():
+    """The first ones could not be put back, because the recording grew on. The person labels the same passes again."""
+    d = folder(("a.wav", dict(bats=[(.5, 75)])), ("z.wav", dict(bats=[(.5, 30)], seed=3))); whole = half(d / "b.wav"); s = scan(d); s.label([p["id"] for p in s.passes if p["file"] == "b.wav"], "Mops plicatus")
+    grow(d, "b.wav", whole, 3.2); recording(d / "zz.wav", [(.5, 40)], seed=4); s = engine.Survey(d); s.scan(progress=lambda m: None, report=lambda n, total, left: n == total and grow(d, "b.wav", whole, 3.4))   # while a later one is read
+    s = engine.Survey(d); mine = [p["id"] for p in s.passes if p["file"] == "b.wav"]; assert len(mine) == 2 and len(s.lost) == 2 and not any(s.passes[i]["label"] for i in mine)
+    s.label(mine, "Myotis muricola"); (d / "b.wav").write_bytes(whole); s = open_(d)
+    assert [x for x in by_tone(s) if x[0] == "b.wav"] == [("b.wav", 45, "Myotis muricola"), ("b.wav", 60, "Myotis muricola"), ("b.wav", 90, None)] and [o["label"] for o in s.lost] == ["Mops plicatus"] * 2, (by_tone(s), s.lost)
+
+
+def test_a_grown_recording_moves_only_as_many_pictures_as_it_had():
+    """Copying the pictures and sounds of a whole survey took minutes on a memory card, while the page showed nothing."""
+    d = folder(("a.wav", dict(bats=[(.5, 75)])), *((f"c{i}.wav", dict(bats=[(.5, 20 + 9 * i)], seed=10 + i)) for i in range(8))); whole = half(d / "b.wav"); s = scan(d); [s.big_spectrogram(p["id"]) for p in s.passes]
+    s.label([p["id"] for p in s.passes if p["file"] in ("b.wav", "c7.wav")], "Myotis muricola"); names_ = {f.name for f in s.media.iterdir()}; copies, real = [], shutil.copyfile
+    shutil.copyfile = lambda a, b, **k: copies.append(b) or real(a, b, **k)
+    try: grow(d, "b.wav", whole, 4); s = engine.Survey(d); s.follow_moves(); assert len(copies) == 4 and s.media.name == "media" and len(s.passes) == 9; in_order(s)
+    finally: shutil.copyfile = real
+    assert len(names_ - {f.name for f in s.media.iterdir()}) == 4 * 3   # those of the two that went, and of the two that took their numbers
+    s = open_(d); in_order(s); (d / "b.wav").write_bytes(whole); s = open_(d); in_order(s); assert len(s.passes) == 12 and sum(p["label"] == "Myotis muricola" for p in s.passes) == 3 and not s.lost
+    fresh = engine.Survey(Path(tempfile.mkdtemp())); [shutil.copy2(f, fresh.folder / f.name) for f in d.glob("*.wav")]; fresh.scan(progress=lambda m: None); big = {(p["file"], p["start"]): fresh.big_spectrogram(p["id"]).read_bytes() for p in fresh.passes}
+    assert all(s.big_spectrogram(p["id"]).read_bytes() == big[p["file"], p["start"]] for p in s.passes)
+    srv = server.serve(app := server.App(s), 0); threading.Thread(target=srv.serve_forever, daemon=True).start(); before = {p["id"]: (s.media / f"{s.picture(p['id'])}.png").read_bytes() for p in s.passes}; assert any("picture" in p for p in s.passes)
+    try: assert all(urllib.request.urlopen(f"http://127.0.0.1:{app.port}/media/{i}.png").read() == pic for i, pic in before.items())   # the page asks by number
+    finally: srv.shutdown(); srv.server_close()
+    [f.unlink() for f in s.media.glob("*.png")]; s.remake_media(); assert all((s.media / f"{s.picture(p['id'])}.png").exists() for p in s.passes); s = open_(d, rescan=True); in_order(s); assert not any("picture" in p for p in s.passes)
+
+
+def test_a_copy_read_by_a_stopped_scan_counts_once_when_the_first_one_goes():
+    for gone in (lambda f: f.unlink(), lambda f: recording(f, [(.5, 50)], seed=9)):
+        d = folder(("X/b.wav", dict(bats=[(.5, 75)]))); scan(d).label([0], "Myotis muricola"); shutil.copy2(d / "X" / "b.wav", d / "c.wav"); recording(d / "z.wav", [(.5, 30)], seed=4)
+        s = engine.Survey(d); s.scan(progress=lambda m: None, report=lambda n, total, left: setattr(s, "stop", True)); gone(d / "X" / "b.wav")   # after c.wav
+        s = open_(d); assert [x for x in by_tone(s) if x[0] in ("c.wav", "z.wav")] == [("c.wav", 75, "Myotis muricola"), ("z.wav", 30, None)], by_tone(s); in_order(s)
+
+
+def test_the_page_says_that_labels_wait():
+    """The recording had grown, and then the scan could not read it: the labels are safe, but nobody sees them."""
+    d = folder(("a.wav", dict(bats=[(.5, 75)]))); whole = half(d / "b.wav"); scan(d).label([1, 2], "Myotis muricola"); (d / "b.wav").write_bytes(whole); app, real = server.App(), (embed.ready, engine.Survey._read_file)
+    def fails(): raise RuntimeError("no model")
+    def stopped(self, *a): self.stop = True; raise PermissionError(13, "in use")
+    try:
+        embed.ready = fails; app.open(str(d), None, False); assert wait(app).notice == "The scan failed: no model. Your saved results are open. 2 of your labels wait for recordings that have to be read first. Open the folder again to read them."
+        embed.ready, engine.Survey._read_file = real[0], stopped; app.open(str(d), None, False)
+        assert wait(app).notice == "The scan was stopped. 1 new recordings are not in these results yet, and 2 of your labels wait for them. Open the folder again and it goes on where it was."
+    finally: embed.ready, engine.Survey._read_file = real
+    open_(d); s = open_(d); assert [p["label"] for p in s.passes if p["file"] == "b.wav"] == ["Myotis muricola"] * 2 + [None] and not s.lost and not s.waiting()
+
+
+def test_what_was_noted_about_a_place_goes_with_the_whole_recording():
+    """The detector writes its serial number at the end of the file, and that gives the place another name."""
+    d = folder(("a.wav", dict(bats=[(.5, 75)])), ("Pond/a.wav", dict(bats=[(.5, 30)], seed=2))); rel = {f: str(Path(f) / "b.wav") for f in ("Lake", "Pond")}
+    for n, f in enumerate(rel): half(d / f / "b.wav", seed=7 + n)
+    s = scan(d); [s.set_context(f, {"note": f"under the bridge, {f}"}) for f in rel]
+    for n, f in enumerate(rel): recording(d / "x.wav", NIGHT, seconds=5, seed=7 + n); guano.write_copy(d / "x.wav", d / rel[f], {"Serial": "S4U01234"}); (d / "x.wav").unlink()
+    s = open_(d); assert s.site_of(rel["Lake"]) == "Lake · S4U01234" and s.context_for(rel["Lake"])["note"] == "under the bridge, Lake", s.context
+    assert s.context_for(str(Path("Pond/a.wav")))["note"] == "under the bridge, Pond" and not s.context_for(rel["Pond"]), "another recording is still at the place without a number"
+
+
+def same_dates(d: Path) -> None:
+    for f in d.rglob("*.wav"): os.utime(f, (1.7e9, 1.7e9))
+
+
+def listened(d: Path) -> list:
+    """The recordings Listen listens to when it opens this survey."""
+    real, heard = engine._fingerprint, []; engine._fingerprint = lambda path, *a: heard.append(Path(path).name) or real(path, *a)
+    try: s = engine.Survey(d); s.follow_moves(); return heard
+    finally: engine._fingerprint = real
+
+
+def test_one_recording_replaced_in_the_middle_of_a_folder():
+    """A detector without a clock: the same name, size and date."""
+    d = folder(*((f"M{i}.wav", dict(bats=[(.5, 40 + 9 * i)], seed=i)) for i in range(5))); same_dates(d); scan(d).label([0, 1, 2, 3, 4], "Myotis muricola"); time.sleep(.05)
+    recording(d / "M2.wav", [(.5, 110)], seed=20); same_dates(d); s = open_(d); assert "1 recordings were replaced" in s.notice and [(p["file"], p["label"]) for p in s.passes if round(p["measures"]["f_char_khz"]) == 110] == [("M2.wav", None)]
+    assert len(s.passes) == 6 and [round(p["measures"]["f_char_khz"]) for p in s.passes if "(replaced " in p["file"] and p["label"]] == [58] and sum(p["label"] == "Myotis muricola" for p in s.passes) == 5; assert open_(d).notice.endswith("Read every recording again to leave them out.")
+    (d / "M1.wav").rename(d / "x"); (d / "M3.wav").rename(d / "M1.wav"); (d / "x").rename(d / "M3.wav"); s = open_(d); assert {p["file"]: round(p["measures"]["f_char_khz"]) for p in s.passes if p["file"] in ("M1.wav", "M3.wav")} == {"M1.wav": 67, "M3.wav": 49} and all(p["label"] for p in s.passes if p["file"] != "M2.wav")   # swapped
+
+
+def test_a_folder_that_was_only_touched_is_listened_to_once():
+    d = folder(*((f"M{i:02d}.wav", dict(bats=[], seconds=.3, seed=i)) for i in range(30))); same_dates(d); scan(d); assert listened(d) == listened(d) and len(listened(d)) == 2 and engine._touched(d / "M00.wav") and engine._touched(d / "no.wav") is None
+    time.sleep(.05); same_dates(d); heard = listened(d); assert len(heard) == 12 and {"M00.wav", "M29.wav"} < set(heard) and len(listened(d)) == 2, heard   # the same dates again, but the disk noticed
+    time.sleep(.05); [os.utime(d / f"M{i:02d}.wav", (1.7e9, 1.7e9)) for i in (7, 8, 20)]; assert sorted(listened(d)) == ["M00.wav", "M07.wav", "M08.wav", "M20.wav", "M29.wav"] and len(listened(d)) == 2
+    f = d / ".wildward" / "survey.json"; j = json.loads(f.read_text(encoding="utf8")); [i.pop("touched") for i in j["files"].values()]; f.write_text(json.dumps(j), encoding="utf8")   # a survey of version 0.6.0
+    assert len(listened(d)) == 2 and all(i["touched"] for i in json.loads(f.read_text(encoding="utf8"))["files"].values())
+
+
+def test_a_touched_recording_another_program_holds_is_listened_to_next_time():
+    d = folder(*((f"M{i}.wav", dict(bats=[(.5, 40 + 9 * i)], seed=i)) for i in range(5))); same_dates(d); scan(d); time.sleep(.05); recording(d / "M2.wav", [(.5, 110)], seed=20); same_dates(d)
+    real = engine._fingerprint; engine._fingerprint = lambda path, *a: None if Path(path).name == "M2.wav" else real(path, *a)
+    try: s = engine.Survey(d); s.follow_moves(); assert len(s.passes) == 5 and s.notice is None
+    finally: engine._fingerprint = real
+    assert "1 recordings were replaced" in open_(d).notice
+
+
+def test_the_maker_stands_once_in_front_of_the_device():
+    for said, want in (("Make: Pettersson\nModel: Pettersson M500", "Pettersson M500"), ("Make: PETTERSSON\nModel: Pettersson M500", "Pettersson M500"), ("Make: Wildlife Acoustics\nModel: SM4BAT", "Wildlife Acoustics SM4BAT"), ("Make: Pettersson", "Pettersson"), ("Make: Song\nModel: Songmeter SM4", "Song Songmeter SM4"), ("Model: M500", "M500"), ("Note: x", None)):
+        assert metadata._guano(f"GUANO|Version: 1.0\n{said}").get("device") == want, said
+    d = folder(("a.wav", dict(bats=[(.5, 50)]))); s = scan(d); s.files_meta["a.wav"] = {"device": "Pettersson Pettersson M500", "serial": "7"}; s.save()   # read by version 0.6.0
+    assert open_(d).sites_and_nights()[0][0]["device"] == "Pettersson M500"
+
+
 if __name__ == "__main__":
     only = sys.argv[1:]
     for name, fn in list(globals().items()):

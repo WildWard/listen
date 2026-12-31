@@ -20,6 +20,7 @@ Point it at a folder of recordings. It finds the bat passes, measures every call
 
 **Review**
 - Quick review: one pass at a time, keyboard first. Enter to agree, the number keys for the runners-up, `N` for a bat you don't have in your library, `X` for "not a bat", Ctrl+Z to undo.
+- Every pass can be heard 5, 10 or 20 times slower, with pause, a jump to any place and a volume that starts low. 20 times brings the highest calls down to where they are easier on the ears.
 - Group review: label many similar passes at once.
 - When it is not sure of the species but is of the genus, it says the genus.
 - It checks itself: after ten labels it shows how often its suggestions matched yours in this survey.

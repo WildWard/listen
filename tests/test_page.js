@@ -148,6 +148,7 @@ class El {
   blur() { if (this.doc.activeElement === this) this.doc.moveFocus(null); }
   click() { this.doc.press(this, 0); }
   play() { this.doc.played.push(this.src); return Promise.resolve(); }
+  pause() { this.doc.stopped++; }
 }
 
 function parse(html, into) {   // strict: a tag that is not closed, or a quote that breaks out of its attribute, fails the test
@@ -168,7 +169,7 @@ function parse(html, into) {   // strict: a tag that is not closed, or a quote t
 }
 
 class Doc extends El {
-  constructor(win) { super(null, "document"); Object.assign(this, { doc: this, win, heard: [], played: [], documentElement: this, body: this }); }
+  constructor(win) { super(null, "document"); Object.assign(this, { doc: this, win, heard: [], played: [], stopped: 0, documentElement: this, body: this }); }
   createElement(tag) { return new El(this, tag); }
   addEventListener(type, f, capture = false) { this.heard.push([type, f, capture]); }
   get activeElement() { return this.active && this.active.takesFocus ? this.active : this.body; }
@@ -417,6 +418,47 @@ const TESTS = {
     assert(/1 pass still has no label/.test(page.text) && /Could not save/.test(page.message), page.text);
     page.click("Go through them again"); page.key("Enter"); await page.idle();
     assert(disk().every(Boolean) && /Everything is reviewed/.test(page.text), page.text);
+  },
+
+  async reviewed_shows_every_reviewed_pass_and_no_other({ page, disk }) {   // it stayed empty until a whole group was done
+    const id = page.pass; page.key("x"); await page.idle();
+    const now = disk(), picks = c => c.querySelectorAll("[data-pick]").map(b => +b.dataset.pick), known = now.flatMap((l, i) => l ? [i] : []);
+    assert(page.run("survey").clusters.some(c => c.passes.includes(id) && c.passes.some(i => !now[i])), "the rest of its group is still open");
+    page.click(page.$('[data-view="done"]'));
+    assert.deepStrictEqual(picks(page.doc).sort((a, b) => a - b), known);
+    const c = page.doc.querySelectorAll(".cluster").find(c => picks(c).includes(id)), its = picks(c);
+    assert(c.querySelector(".meta").textContent.startsWith(its.length === 1 ? "1 pass " : `${its.length} passes `), c.querySelector(".meta").textContent);
+    c.querySelector("[data-input]").value = "Rhinolophus affinis"; page.click(c.querySelector("[data-label]")); await page.idle();
+    assert.deepStrictEqual(disk(), now.map((l, i) => its.includes(i) ? "Rhinolophus affinis" : l), "its buttons change what stands there, and not the rest of the group");
+  },
+
+  async a_sound_starts_quietly_and_obeys({ page }) {   // it could not be stopped, and it was as loud as a file can be
+    const doc = page.doc, player = page.$("#player"), big = () => page.$(".playbig").textContent, PLAY = "\u25B6", PAUSE = "\u275A\u275A";
+    assert(!page.$("#sound").hidden && page.$("#seek").disabled, "the volume can be set before anything sounds"); page.click(page.$(".playbig"));
+    assert(doc.played.length === 1 && player.volume <= .25 && big() === PAUSE && !page.$("#seek").disabled, big());
+    player.duration = 20; player.currentTime = 7; player.ontimeupdate(); assert.strictEqual(page.$("#clock").textContent, "0:07 / 0:20");
+    page.key(" "); assert(doc.stopped === 1 && doc.played.length === 1 && big() === PLAY, "the same key again pauses it");
+    page.key(" "); assert(doc.played.length === 2 && player.currentTime === 7, "and it goes on from there");
+    page.$("#seek").value = "15"; doc.fire(page.$("#seek"), "input"); assert.strictEqual(player.currentTime, 15);
+    page.click(page.$("#again")); assert(player.currentTime === 0 && doc.played.length === 2);
+    player.onended(); assert(big() === PLAY && !page.$("#seek").disabled); page.click(page.$("#pause")); assert(doc.played.length === 3 && big() === PAUSE);
+    page.key("Escape"); assert(doc.stopped === 2 && big() === PLAY && page.$("#seek").disabled && page.$("#clock").textContent === "0:00 / 0:00");
+    page.key(" "); page.key("s"); assert(doc.stopped === 3 && page.$("#seek").disabled, "the sound of a pass that has left the screen goes on");
+    page.click(page.$('[data-view="todo"]')); const [a, b] = doc.querySelectorAll("button[data-play]");
+    page.click(a); page.click(b); assert(doc.played.length === 6 && a.textContent === PLAY && b.textContent === PAUSE, "one sound at a time");
+    page.$("#volume").value = "80"; doc.fire(page.$("#volume"), "input"); assert(Math.abs(player.volume - .64) < 1e-9, player.volume);
+    assert(player.playbackRate === 1); page.$("#speed").value = "20"; doc.fire(page.$("#speed"), "change");
+    assert(player.playbackRate === .5 && player.preservesPitch === false, "twice as slow has to sound lower too"); page.click(page.$('[data-view="quick"]'));
+    assert.strictEqual(page.$(".playbig").title, "Play, slowed down 20x (Space)");
+    page.click(page.$(".playbig")); assert(player.playbackRate === .5, "the next sound keeps the speed"); page.click(page.$('[data-view="todo"]')); page.click(page.$("button[data-play]"));
+    page.run("showStart()"); assert(!page.run("sounding") && page.$("#sound").hidden);
+    const some = await fetch(`${page.base}/media/${b.dataset.play}.wav`, { headers: { Range: "bytes=100-199" } });   // without this the slider cannot jump
+    assert(some.status === 206 && /^bytes 100-199\/\d+$/.test(some.headers.get("content-range")) && (await some.arrayBuffer()).byteLength === 100, some.status);
+  },
+
+  async a_recording_that_is_gone_keeps_its_picture({ page, folder }) {   // the big one can no longer be drawn, and a hole stood in its place
+    const last = page.run("survey").passes.at(-1); fs.rmSync(path.join(folder, last.file));
+    const r = await fetch(`${page.base}/big/${last.id}.png`); assert(r.status === 200 && r.headers.get("content-type") === "image/png", r.status);
   },
 
   async undo_takes_back_what_it_speaks_of({ page, disk }) {

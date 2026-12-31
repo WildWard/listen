@@ -9,12 +9,14 @@ Everything is saved in <folder>/.wildward/ so work survives closing the app:
   backup/           survey.json as it was before each "scan again"
 What the user takes away (tables, report) goes to <folder>/WildWard results/.
 """
+import ctypes
 import errno
 import hashlib
 import json
 import os
 import re
 import shutil
+import sys
 import time
 import uuid
 from datetime import datetime, timedelta
@@ -136,23 +138,34 @@ def _khz(p: dict) -> float:
     return float((p.get("measures") or {}).get("f_char_khz") or p["peak_khz"] or 1.0)
 
 
-def _fingerprint(path: Path) -> str | None:
+def _fingerprint(path: Path, frames: int | None = None) -> str | None:
     """Recognises a recording after it was moved or renamed: its length and 32 small pieces of its sound. Notes that another
-    program writes into the file do not make it another recording."""
+    program writes into the file do not make it another recording. frames: only its beginning, as if the file ended there."""
     try:
         with detect.sf.SoundFile(path) as f:
-            h, silent = hashlib.blake2b(f"{f.frames} {f.samplerate} {f.channels}".encode(), digest_size=8), 0
+            end = min(f.frames, frames or f.frames)
+            h, silent = hashlib.blake2b(f"{end} {f.samplerate} {f.channels}".encode(), digest_size=8), 0
             for k in range(32):
-                f.seek(int(f.frames * (k + .5) / 32))
-                h.update((part := f.read(2048, dtype="float32")).tobytes())   # as integers, files that hold decimal numbers would all be silence
+                f.seek(at := int(end * (k + .5) / 32))
+                h.update((part := f.read(min(2048, end - at), dtype="float32")).tobytes())   # as integers, files that hold decimal numbers would all be silence
                 silent += not part.any()
             if silent > 8:   # a recorder that writes silence between its triggers: only the whole file tells two nights apart
-                f.seek(0)
-                while len(part := f.read(1 << 20, dtype="float32")):
+                f.seek(at := 0)
+                while len(part := f.read(min(1 << 20, end - at), dtype="float32")):
                     h.update(part.tobytes())
+                    at += len(part)
         return h.hexdigest()
     except Exception:   # not there, not readable right now, or no sound file
         return None
+
+
+def _grown(path: Path, info: dict) -> bool:
+    """Was the recording we read only the beginning of the one that is there now? Another program was still writing it then. Its first
+    part must have exactly the fingerprint of the old one: looking alike is no proof."""
+    try:
+        return bool(info.get("print") and info.get("frames")) and detect.sf.info(path).frames > info["frames"] and _fingerprint(path, info["frames"]) == info["print"]
+    except Exception:   # not there, not readable right now, or no sound file
+        return False
 
 
 # folder names that say when, not where: 20261024, 2026-10-24, 24-10-2026, 24 Oct 2026, Night 3, card_2, Data
@@ -208,6 +221,37 @@ def _stamp(path: Path) -> dict:
         return {"size": None, "changed": None}
 
 
+@lru_cache(1)
+def _windows_files():
+    """The three functions of Windows that _touched needs."""
+    k = ctypes.WinDLL("kernel32")
+    k.CreateFileW.argtypes = [ctypes.c_wchar_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p]
+    k.CreateFileW.restype = ctypes.c_void_p
+    k.GetFileInformationByHandleEx.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_uint32]
+    k.GetFileInformationByHandleEx.restype = ctypes.c_int
+    k.CloseHandle.argtypes, k.CloseHandle.restype = [ctypes.c_void_p], ctypes.c_int
+    return k
+
+
+def _touched(path: Path) -> int | None:
+    """When the disk itself last changed this file, whatever date the file claims to have. None where the disk does not say. It is only a
+    reason to listen to a recording again, never one to call it another."""
+    try:
+        if sys.platform != "win32":
+            return path.stat().st_ctime_ns or None
+        k = _windows_files()
+        file = k.CreateFileW(str(path), 0, 7, None, 3, 0x02000000, None)   # to ask about it, not to read it: works while others use it
+        if file in (None, ctypes.c_void_p(-1).value):
+            return None
+        try:
+            about = (ctypes.c_int64 * 5)()   # made, read, written, changed, and what kind of file
+            return about[3] or None if k.GetFileInformationByHandleEx(file, 0, about, ctypes.sizeof(about)) else None
+        finally:
+            k.CloseHandle(file)
+    except Exception:
+        return None
+
+
 class _Partial:
     """A scan in progress, on disk. One line per recording in files.jsonl, its pass embeddings in emb.f32; the
     embeddings are written first, so a line that is there always has its numbers too."""
@@ -227,7 +271,7 @@ class _Partial:
             stored = about | {"media": f"media {datetime.now():%Y%m%d %H%M%S}" if again else survey.media.name}
             self.about.write_text(json.dumps(stored), encoding="utf8")
         self.media_name = stored["media"]
-        self.records, good, n = [], 0, 0
+        self.records, good, n, known = [], 0, 0, survey._known()
         if self.log.exists():
             there = {str(p.relative_to(survey.folder)) for p in detect.audio_files(survey.folder)[0]}
             have = self.emb_file.stat().st_size // (1536 * 4) if self.emb_file.exists() else 0
@@ -242,7 +286,7 @@ class _Partial:
                     if r["file"] in {x["file"] for x in self.records[-200:]}:   # two scans at once must never count a recording twice
                         break
                     path = survey.folder / r["file"]
-                    if r["file"] not in there or _another(path, r.get("info", {})):   # moved or replaced while the scan was stopped: read on from here
+                    if r["file"] not in there or r["file"] in known or _another(path, r.get("info", {})):   # moved or replaced while the scan was stopped: read on from here
                         break
                     n, good = n + len(r.get("passes", [])), good + len(line)
                     self.records.append(r)
@@ -298,10 +342,13 @@ def _another(path: Path, info: dict, look: bool = False) -> bool:
     """Is another recording behind the name of one we have read? Only its sound counts: a zip file or a USB stick changes the date of a
     file, and other programs write notes into it. look: listen to it even when size and date are the same."""
     now = _stamp(path)
-    if not info.get("print") or not look and now == {k: info.get(k) for k in ("size", "changed")} or not (sound := _fingerprint(path)):
+    if not info.get("print") or not look and now == {k: info.get(k) for k in ("size", "changed")}:
+        return False
+    touched = _touched(path)   # before listening: what changes in between is noticed next time
+    if not (sound := _fingerprint(path)):
         return False
     if sound == info["print"]:
-        info.update(now)   # so nobody has to listen to it again next time
+        info.update(now | ({"touched": touched} if touched else {}))   # so nobody has to listen to it again next time
     return sound != info["print"]
 
 
@@ -366,6 +413,9 @@ class Survey:
         for p in self.passes:   # older versions kept "Noise" or "Myotis sp." as typed
             p["label"] = names.clean(p.get("label"))
         self.files_meta, self.files, self.lost = s.get("files_meta", {}), s.get("files", {}), s.get("lost", [])
+        for m in self.files_meta.values():   # up to version 0.6.0 the maker could stand there twice
+            if m.get("device"):
+                m["device"] = metadata.once(m["device"])
         self.context = s.get("context") or {"survey": {}, "sites": {}}
         self.second, self.data, self.measured = s.get("second_opinion"), s.get("data", ""), s.get("measured")
         self.time_expansion = s.get("time_expansion", self.time_expansion)
@@ -418,7 +468,7 @@ class Survey:
                     continue
                 start = timestamps.recording_start(path, self.files_meta.get(rel))
                 self.files[rel] = {"seconds": round(info.frames / info.samplerate / self.te_for(rel), 2), "start": start[0], "source": start[1],
-                                   "print": _fingerprint(path)} | _stamp(path)
+                                   "print": _fingerprint(path), "frames": info.frames} | _stamp(path)
             except Exception:   # moved or unreadable since: then its effort stays unknown
                 continue
         return bool(known & set(self.files))
@@ -476,6 +526,7 @@ class Survey:
         but not under that name."""
         self._retry()
         there, before = {str(p.relative_to(self.folder)): p for p in detect.audio_files(self.folder)[0]}, json.dumps(self.files)
+        touched, heard = {rel: _touched(there[rel]) for rel in self.files if rel in there}, set()
         gone = {rel: i for rel, i in self.files.items() if rel not in there or _another(there[rel], i)}
         gone |= {rel: {} for rel in {p["file"] for p in self.passes} - set(self.files) if rel not in there or self._fits(there[rel], rel) is False}   # version 0.5, moved before this version saw it
         known, stamp = self._known(), lambda path, st: (path.name, st["size"], st["changed"])
@@ -489,8 +540,16 @@ class Survey:
             if rel in there and rel not in gone:
                 folders.setdefault(os.path.dirname(rel), []).append(rel)
         for rels in folders.values():   # detectors on one schedule make files with equal names, sizes and dates, and folders get swapped:
-            if any(_another(there[rel], self.files[rel], look=True) for rel in {rels[0], rels[-1]}):   # listen to two in every folder
+            other = [rel for rel in rels if touched[rel] and self.files[rel].get("touched") not in (None, touched[rel])]   # or one is replaced: the disk knows that
+            if len(other) > 12:   # a backup or a copy of the folder touches all of them
+                other = [other[round(k * (len(other) - 1) / 11)] for k in range(12)]
+            heard |= (some := {rels[0], rels[-1], *other})
+            if any(_another(there[rel], self.files[rel], look=True) for rel in some):   # listen to two in every folder, and to those
+                heard |= set(rels)
                 gone |= {rel: self.files[rel] for rel in rels if _another(there[rel], self.files[rel], look=True)}
+        for rel, now in touched.items():
+            if now and rel not in heard and rel not in gone:   # one that was listened to has its number, or could not be read just now
+                self.files[rel]["touched"] = now
         if gone:
             self._follow(gone, there)
         if json.dumps(self.files) != before:   # only new dates
@@ -525,11 +584,83 @@ class Survey:
               and (i.get("print") or self._fits(there[at[0]], rel))}
         if to:
             self.notice = self.notice or f"{len(to)} recordings were moved or renamed. Their passes and labels moved with them."
+        grown = {}
+        for rel, i in gone.items():
+            now = rel if rel in there else (spelled.get(plain(rel)) or [rel])[0]
+            if rel not in to and (self.folder / rel).exists() and now in there and now not in to.values() and _grown(there[now], i):
+                grown[rel] = now
         when = f"{datetime.now():%Y-%m-%d %H%M%S}"
-        if replaced := {rel: str(Path(rel).with_name(f"{Path(rel).stem} (replaced {when}){Path(rel).suffix}")) for rel in gone if (self.folder / rel).exists() and rel not in to}:
+        if replaced := {rel: str(Path(rel).with_name(f"{Path(rel).stem} (replaced {when}){Path(rel).suffix}")) for rel in gone if (self.folder / rel).exists() and rel not in to and rel not in grown}:
             self.notice = f"{len(replaced)} recordings were replaced by others with the same name. The new ones are read. The passes of the old ones still count: read every recording again to leave them out."
         if to or replaced:
             self._rename(to | replaced)
+        if grown and len(self.emb) == len(self.passes):   # else the survey is damaged, and is read again as a whole anyway
+            self._read_too_early(grown)
+
+    def _read_too_early(self, grown: dict) -> None:
+        """These recordings were read while another program was still writing them. Their passes go, so that nothing counts twice, and they
+        count as not read yet. Their labels wait in self.lost for the scan that reads the whole recording. grown: old name, name now."""
+        before = {k: getattr(self, k) for k in ("passes", "emb", "files", "files_meta", "lost", "context", "data")}
+        go = {n for n, p in enumerate(self.passes) if p["file"] in grown}
+        left = len(self.passes) - len(go)
+        stay, new = list(range(left)), {}
+        # the last passes take the free numbers: a big survey would copy thousands of pictures if all moved up
+        for free, last in zip(sorted(n for n in go if n < left), (n for n in range(left, len(self.passes)) if n not in go)):
+            stay[free], new[free] = last, f"{free} {uuid.uuid4().hex[:8]}"
+        pictures = [self.picture(n) for n in [*go, *(stay[free] for free in new)]]
+        places = [(self.site_of(rel), now) for rel, now in grown.items()]
+        try:
+            for free, name in new.items():   # under a name nobody had: the old ones are right until all is saved
+                for end in (".png", ".wav"):
+                    if (picture := self.media / f"{self.picture(stay[free])}{end}").exists():
+                        shutil.copyfile(picture, self.media / f"{name}{end}")
+            self.lost = [o | {"file": grown[o["file"]]} for o in self._entered(self.passes[n] for n in sorted(go))] + self.lost   # the newest first: of two for one pass it counts
+            self.passes = [self.passes[old] | {"id": n} | ({"picture": new[n]} if n in new else {}) for n, old in enumerate(stay)]
+            self.files, self.files_meta = ({k: v for k, v in d.items() if k not in grown} for d in (self.files, self.files_meta))
+            if go:
+                self.emb = self.emb[stay]
+            self._notes_go_along(places)
+            self.save(everything=bool(go))
+        except OSError:   # a write-protected card or a full disk: then everything stays as it was
+            try:
+                saved = json.loads(self.state_path.read_text(encoding="utf8")).get("data") == self.data != before["data"]
+            except (OSError, ValueError):
+                saved = False
+            if not saved:
+                for k, v in before.items():
+                    setattr(self, k, v)
+                pictures = new.values()
+        for name in pictures:
+            for end in (".png", ".wav", "_big4.png"):
+                try:
+                    (self.media / f"{name}{end}").unlink(missing_ok=True)
+                except OSError:   # nobody looks at it any more
+                    pass
+
+    def _notes_go_along(self, places: list) -> None:
+        """Many detectors write their serial number at the end of a recording, so the place of half a recording has another name than the
+        place of the whole one. What was noted about it goes along when no recording is left there. places: (name of the place, file now)."""
+        sites = self.context.get("sites", {})
+        others = {self.site_of(rel) for rel in self.files}
+        for was, rel in places:
+            if was in sites and was not in others:
+                self.files_meta[rel] = metadata.read(self.folder / rel)
+                now = self.site_of(rel)
+                del self.files_meta[rel]
+                if now and now not in sites:
+                    sites = sites | {now: sites[was]}
+        self.context = self.context | {"sites": sites}
+
+    def picture(self, pid: int) -> str:
+        """The name of the picture and the sound of a pass: its number, unless it had another one when they were made."""
+        return Path(str(self.passes[pid].get("picture", pid))).name
+
+    def _entered(self, passes) -> list[dict]:
+        """What a person entered on these passes, with all it takes to find the same passes again after a new scan."""
+        return [{"file": p["file"], "start": p["start"], "end": p["end"], "channel": p.get("channel", 0), "label": p["label"],
+                 "check": p.get("check"), "te": self.te_for(p["file"]), "khz": _khz(p)}
+                | {k: v for k, v in self.files.get(p["file"], {}).items() if k in ("print", "frames", "size", "changed")}
+                for p in passes if p.get("label")]
 
     def _fits(self, path: Path, rel: str) -> bool | None:
         """Version 0.5 kept no fingerprint. Is this the recording its passes were found in? Then it is loudest at the same frequencies at the
@@ -594,6 +725,11 @@ class Survey:
         known = self._known()
         return [rel for rel in (str(p.relative_to(self.folder)) for p in detect.audio_files(self.folder)[0]) if rel not in known]
 
+    def waiting(self) -> int:
+        """How many labels wait for a recording that has to be read first (see _read_too_early)."""
+        there = set(self.pending()) if self.lost else set()
+        return sum(1 for o in self.lost if o["file"] in there)
+
     def changed(self) -> int:
         """How many recordings have been replaced since they were read. When the survey is opened, follow_moves takes care of them."""
         return sum(1 for rel, i in self.files.items() if (self.folder / rel).exists() and _another(self.folder / rel, i))
@@ -601,6 +737,11 @@ class Survey:
     def _read_file(self, rel: str, first_id: int, media_dir: Path, windows: _Windows) -> dict:
         """Everything Listen wants to know about one recording. The call windows for Perch go into windows."""
         path = self.folder / rel
+        stamp, touched = _stamp(path), _touched(path)
+
+        def whole():
+            if _stamp(path) != stamp:   # half a recording would count twice as soon as the whole one is there
+                raise OSError("another program is still writing this recording. Open the folder again to read it")
         meta = metadata.read(path)
         says = meta.pop("time_expansion", None)   # the detector knows better than the menu, unless what it says cannot be
         te = detect.slowed(path, says, self.time_expansion)
@@ -609,13 +750,15 @@ class Survey:
         rec = detect.Recording(path, te)
         start = timestamps.recording_start(path, meta)
         out = {"file": rel, "meta": meta, "passes": [], "info": {"seconds": round(rec.duration, 2), "start": start[0], "source": start[1],
-                                                                       "print": _fingerprint(path)} | _stamp(path)}
+                                                                       "print": _fingerprint(path), "frames": rec.frames} | stamp | ({"touched": touched} if touched else {})}
+        whole()
         for p in detect.find_in(rec, rel):
             pid = first_id + len(out["passes"])
             offset = max(0.0, p.start - CONTEXT_S)
             around = rec.segment(offset, p.end + CONTEXT_S, p.channel)
             clip = around[int((p.start - offset) * detect.SR): int((p.end - offset) * detect.SR)]
             p.peak_khz = round(detect.peak_frequency_khz(clip, rec.real_sr), 1)
+            (media_dir / f"{pid}_big4.png").unlink(missing_ok=True)   # of another pass that once had this number
             media.spectrogram_png(clip[: detect.SR * 2], media_dir / f"{pid}.png")
             media.slowed_wav(clip[: detect.SR * 2], media_dir / f"{pid}.wav")
             measured = callmod.measure_calls(clip, rec.real_sr, around)
@@ -626,6 +769,7 @@ class Survey:
                 "time": timestamps.at(start, p.start), "measures": summary, "sound": callmod.sound_type(summary),
                 "calls": callmod.as_rows(measured, callmod.dominant(measured) if measured else [])[:60]})
             windows.add(own)
+        whole()
         return out
 
     def scan(self, progress=print, again: bool = False, report=None, te: int | None = None) -> None:
@@ -642,10 +786,7 @@ class Survey:
             embed.ready()   # before anything is touched: if this cannot work, say so now and not after an hour
         old = None
         if again and (self.passes or self.lost):
-            old = {"labels": [{"file": p["file"], "start": p["start"], "end": p["end"], "channel": p.get("channel", 0), "label": p["label"],
-                               "check": p.get("check"), "te": self.te_for(p["file"]), "khz": _khz(p)}
-                              | {k: v for k, v in self.files.get(p["file"], {}).items() if k in ("print", "size", "changed")}
-                              for p in self.passes if p.get("label")] + self.lost, "media": self.media}
+            old = {"labels": self._entered(self.passes) + self.lost, "media": self.media}
             self._backup()
         if again:
             self.time_expansion = te or self.time_expansion   # only now: the old labels' times are in the old setting
@@ -664,13 +805,13 @@ class Survey:
         for n, rel in enumerate(todo, len(part.done) + 1):
             if self.stop:
                 break
-            before = windows.count
+            before, stamp = windows.count, _stamp(self.folder / rel)   # from before: what changes while it is read is tried again
             try:
                 rec = self._read_file(rel, n_passes, self.media, windows)
             except Exception as e:  # unreadable or wrong rate: report it, keep going
                 if getattr(e, "errno", None) == errno.ENOSPC:   # a full disk is not the recording's fault. What has been read is kept
                     raise
-                rec = {"file": rel, "reason": str(e) or type(e).__name__, "stamp": _stamp(self.folder / rel)}
+                rec = {"file": rel, "reason": str(e) or type(e).__name__, "stamp": stamp}
                 if not isinstance(e, (ValueError, detect.sf.SoundFileError)) or not _readable(self.folder / rel):   # locked by another program, or no memory just now
                     rec["stamp"]["again"] = True
                 windows.back_to(before)
@@ -703,7 +844,9 @@ class Survey:
         self.skipped += [{"file": rel, "reason": why} for p, why in other if (rel := str(p.relative_to(self.folder))) not in listed]
         self.skipped = list({k["file"]: k for k in self.skipped}.values())
         if old:
-            self._carry_labels(old)
+            self._carry_labels(old["labels"])
+        elif self.lost:
+            self._bring_back({r["file"] for r in records})
         self.apply_clock()
         self.cluster()
         self.suggest()
@@ -718,20 +861,56 @@ class Survey:
             d.mkdir(exist_ok=True)
             shutil.copy2(self.state_path, d / f"survey {datetime.now():%Y-%m-%d %H%M%S}.json")
 
-    def _carry_labels(self, old: dict) -> None:
+    def _homes(self):
+        """A function that says for a label in which recording it belongs now, or None. The sound decides: the same recording under its old
+        name, the whole one of which only the beginning had been read, or the same recording under another name."""
+        by_print, by_name, found = {}, {}, {}
+        for rel, i in self.files.items():
+            by_print.setdefault(i.get("print"), []).append(rel)
+            by_name.setdefault(Path(rel).name, []).append(rel)
+
+        def began(rel, o):   # the file must still be the one that was read
+            i, path = self.files.get(rel, {}), self.folder / rel
+            return (i.get("frames") or 0) > (o.get("frames") or 0) and _stamp(path) == {k: i.get(k) for k in ("size", "changed")} and _grown(path, o)
+
+        def look(o):
+            if self.files.get(o["file"], {}).get("print") == o["print"] or began(o["file"], o):
+                return o["file"]
+            if o["print"] in by_print:
+                return by_print[o["print"]][0]
+            there = [rel for rel in by_name.get(Path(o["file"]).name, []) if rel != o["file"] and began(rel, o)]   # moved before it was read as a whole
+            return there[0] if len(there) == 1 else None
+
+        def home(o):
+            if (key := (o["file"], o["print"])) not in found:
+                found[key] = look(o)
+            return found[key]
+        return home
+
+    def _bring_back(self, read: set) -> None:
+        """Labels that wait for recordings this scan has read as a whole (see _read_too_early) go back on their passes."""
+        home, waiting, rest, before = self._homes(), [], [], self.notice
+        for o in self.lost:
+            rel = home(o) if o.get("print") else ""
+            mine = rel in read and (rel == o["file"] or self.files[rel].get("print") != o["print"]) or rel is None and o["file"] in read and o["file"] not in self.files
+            (waiting if mine else rest).append(o)
+        if waiting:
+            self._carry_labels(waiting)
+            self.notice = before if before and not self.lost else self.notice
+            self.lost = rest + self.lost
+
+    def _carry_labels(self, labels: list[dict]) -> None:
         """After a rescan: give every new pass the label its old self had (same recording, overlapping in time). The sound says which
         recording that is, wherever it lies now. Another one with the same name (a new card copied over the old one) never gets the
         label. Labels that find no pass are kept in self.lost and tried again next time, so a wrong setting never costs anyone their work."""
-        by_file, by_print = {}, {}
+        by_file, home = {}, self._homes()
         for p in self.passes:
             by_file.setdefault(p["file"], []).append(p)
-        for rel, i in self.files.items():
-            by_print.setdefault(i.get("print"), []).append(rel)
         kept, self.lost, moved = 0, [], {}
-        for o in sorted(old["labels"], key=lambda o: self.files.get(o["file"], {}).get("print") != o.get("print")):   # its own label first, then the one of a copy
+        for o in sorted(labels, key=lambda o: not o.get("print") or home(o) != o["file"]):   # its own label first, then the one of a copy
             rel, now = o["file"], self.files.get(o["file"], {})
             if o.get("print"):
-                rel = rel if now.get("print") == o["print"] else by_print.get(o["print"], [None])[0]
+                rel = home(o)
                 if rel and rel != o["file"]:
                     moved[o["file"]] = rel
             elif "size" in o and (o["size"], o["changed"]) != (now.get("size"), now.get("changed")):
@@ -752,7 +931,7 @@ class Survey:
             else:
                 self.lost.append(o)
         self._move_copies(moved)
-        if n := len(old["labels"]):
+        if n := len(labels):
             self.notice = f"{kept} of your {n} labels were put back after the new scan." + (
                 f" The other {n - kept} are kept and tried again the next time you read every recording again." if kept < n else "")
 
@@ -786,17 +965,17 @@ class Survey:
             rec = detect.Recording(self.folder / rel, self.te_for(rel))
             for p in ps:
                 clip = rec.segment(p["start"], min(p["end"], p["start"] + 2), p.get("channel", 0))
-                media.spectrogram_png(clip, self.media / f"{p['id']}.png")
-                media.slowed_wav(clip, self.media / f"{p['id']}.wav")
+                media.spectrogram_png(clip, self.media / f"{self.picture(p['id'])}.png")
+                media.slowed_wav(clip, self.media / f"{self.picture(p['id'])}.wav")
 
     def big_spectrogram(self, pid: int) -> Path:
         """A large, sharp spectrogram for the one-at-a-time review screen, drawn on first request and cached."""
-        out = self.media / f"{pid}_big4.png"
+        out = self.media / f"{self.picture(pid)}_big4.png"
         if not out.exists():
             p = self.passes[pid]
             rec = detect.Recording(self.folder / p["file"], self.te_for(p["file"]))
             clip = rec.segment(p["start"], min(p["end"], p["start"] + 2), p.get("channel", 0))
-            tmp = out.with_name(f"{pid}_big4.part.png")
+            tmp = out.with_suffix(".part.png")
             media.spectrogram_png(clip, tmp, width=1200, height=540)
             os.replace(tmp, out)   # closing the app now can never leave half a picture behind
         return out

@@ -1,5 +1,23 @@
 # Changes
 
+## 0.6.1 (31 December 2026)
+
+**Listening to a pass**
+- A sound can be paused, started again from the beginning, and you can jump forwards and backwards in it. Before, nothing could stop it.
+- It starts much quieter. Until now a clip came at almost full volume, and slowed down, the constant tone of a horseshoe bat is a shrill whistle. The volume and the speed are remembered.
+- 5, 10 or 20 times slower. 20 times makes the highest calls lower.
+- The sound of a pass stops when you go on to the next one.
+
+**Put right**
+- "Reviewed" shows every pass that has a label. It stayed empty until a whole group was finished, so nobody could find what they had just labelled in the quick review. The buttons there change only the passes shown.
+- A recording that was read while another program was still writing it no longer counts twice. Listen notices, reads it again when it is complete, and puts your labels back on the same passes.
+- One recording in the middle of a folder, replaced by another with the same name, size and date, is noticed when the survey is opened.
+- A recording that a stopped scan had read, and that turned out to be one you had only moved, is counted once.
+- A pass whose recording is gone keeps its picture. There was a hole instead.
+- The message a survey shows when it opens is no longer half hidden behind the menu.
+- "Pettersson Pettersson M500" is now "Pettersson M500".
+- In the Windows taskbar Listen has its own name and picture, and starts again when you pin it there. It could show the picture of any other Python program on the computer.
+
 ## 0.6.0 (31 December 2026)
 
 **Your work is safe now**

@@ -42,12 +42,52 @@ def small_screen() -> bool:
     return (r.right - r.left) / scale < 1290 or (r.bottom - r.top) / scale < 900
 
 
+def name_the_button(window: int) -> None:
+    """Tell the Windows taskbar what this window is. Otherwise its button is called Python, and a pinned Listen starts Python with nothing.
+    window: its handle. If it does not work, it costs only the name."""
+    if sys.platform != "win32":
+        return
+    import ctypes
+    from ctypes import POINTER, byref, c_void_p, wintypes
+    from uuid import UUID
+
+    class Key(ctypes.Structure):
+        _fields_ = [("group", ctypes.c_byte * 16), ("number", wintypes.DWORD)]
+
+    class Value(ctypes.Structure):   # a PROPVARIANT that holds text
+        _fields_ = [("kind", ctypes.c_ushort), ("empty", ctypes.c_ushort * 3), ("text", ctypes.c_wchar_p), ("rest", c_void_p)]
+    try:
+        here, python = Path(__file__).resolve().parent, Path(sys.executable).with_name("pythonw.exe")   # pythonw: no console, like the shortcut
+        open_store = ctypes.WinDLL("shell32").SHGetPropertyStoreForWindow
+        open_store.argtypes, open_store.restype = [wintypes.HWND, c_void_p, POINTER(c_void_p)], ctypes.HRESULT
+        store, kind = c_void_p(), (ctypes.c_byte * 16).from_buffer_copy(UUID("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99").bytes_le)
+        open_store(window, kind, byref(store))
+        functions = ctypes.cast(store, POINTER(POINTER(c_void_p))).contents
+        release = ctypes.WINFUNCTYPE(wintypes.ULONG, c_void_p)(functions[2])
+        set_value = ctypes.WINFUNCTYPE(ctypes.HRESULT, c_void_p, POINTER(Key), POINTER(Value))(functions[6])
+        commit = ctypes.WINFUNCTYPE(ctypes.HRESULT, c_void_p)(functions[7])
+        try:
+            group = (ctypes.c_byte * 16).from_buffer_copy(UUID("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3").bytes_le)
+            for number, text in ((2, f'"{python if python.exists() else sys.executable}" "{here / "run.py"}" "--app"'),
+                                 (3, f'{here / "listen" / "ui" / "icon.ico"},0'),   # the first picture in it. Without the 0, no folder may have a comma in its name
+                                 (4, "WildWard Listen"), (5, "WildWard.Listen")):
+                set_value(store, byref(Key(group, number)), byref(Value(kind=31, text=text)))
+            commit(store)
+        finally:
+            release(store)
+    except Exception:
+        traceback.print_exc()
+
+
 def run_window(url: str, server, app) -> None:
     """A native desktop window around the local page (WebView2 on Windows, WebKit on macOS)."""
     import webview
     from webview.dom import DOMEventHandler
 
     if sys.platform == "win32":
+        import ctypes
+        # a name of its own, or the taskbar shows the picture of any other Python program on this computer
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("WildWard.Listen")
         from webview.platforms import winforms
         if not winforms.is_chromium:   # it would open an empty window and say nothing
             say_it_failed("Microsoft's WebView2, which draws the window, is missing on this computer. Install it from\n"
@@ -101,6 +141,7 @@ def run_window(url: str, server, app) -> None:
                 view.CoreWebView2.Settings.IsGeneralAutofillEnabled = False
         window.native.FormClosing += shutdown
         window.native.webview.CoreWebView2InitializationCompleted += ready
+        name_the_button(window.native.Handle.ToInt64())
 
     window.events.loaded += bind
     window.events.closing += closing

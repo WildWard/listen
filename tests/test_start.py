@@ -304,6 +304,96 @@ def test_the_window_remembers_its_settings():
     shutil.rmtree(home, ignore_errors=True)
 
 
+def test_own_name_in_the_taskbar():
+    """Without a name of its own, Listen gets the picture of any other Python program on the computer in the taskbar."""
+    if not WINDOWS:
+        return print("skipped: needs Windows")
+    import ctypes
+
+    class Stop(Exception):
+        pass
+    names = []
+
+    def create_window(*_, **__):   # the name has to be there before the first window
+        name = ctypes.c_wchar_p()
+        found = ctypes.windll.shell32.GetCurrentProcessExplicitAppUserModelID(ctypes.byref(name)) == 0
+        names.append(name.value if found else None)
+        raise Stop
+    fake = {n: types.ModuleType(n) for n in ("webview", "webview.dom", "webview.platforms")}
+    fake["webview"].create_window = create_window
+    fake["webview.dom"].DOMEventHandler = None
+    fake["webview.platforms"].winforms = types.SimpleNamespace(is_chromium=True)
+    before = {n: sys.modules.get(n) for n in fake}
+    sys.modules.update(fake)
+    try:
+        run.run_window("http://127.0.0.1/", None, None)
+    except Stop:
+        pass
+    finally:
+        for n, module in before.items():
+            sys.modules.pop(n) if module is None else sys.modules.__setitem__(n, module)
+    assert names == ["WildWard.Listen"], names
+
+
+def taskbar_says(window: int) -> dict:
+    """What the taskbar reads from a window: {number: text}."""
+    import ctypes
+    from ctypes import POINTER, byref, c_void_p
+    from uuid import UUID
+    raw = lambda s: ctypes.create_string_buffer(UUID(s).bytes_le, 16)
+    get, store = ctypes.WinDLL("shell32").SHGetPropertyStoreForWindow, c_void_p()
+    get.argtypes, get.restype = [c_void_p, c_void_p, POINTER(c_void_p)], ctypes.HRESULT
+    get(window, raw("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"), byref(store))
+    functions, said = ctypes.cast(store, POINTER(POINTER(c_void_p))).contents, {}
+    for number in (2, 3, 4, 5):
+        key, value = ctypes.create_string_buffer(raw("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3").raw + number.to_bytes(4, "little"), 20), (ctypes.c_uint64 * 3)()
+        ctypes.WINFUNCTYPE(ctypes.HRESULT, c_void_p, c_void_p, c_void_p)(functions[5])(store, key, value)
+        said[number] = ctypes.wstring_at(value[1]) if value[0] & 0xffff == 31 else None
+        clear = ctypes.WinDLL("ole32").PropVariantClear; clear.argtypes = [c_void_p]; clear(value)
+    ctypes.WINFUNCTYPE(ctypes.c_ulong, c_void_p)(functions[2])(store)
+    return said
+
+
+def test_the_taskbar_button_is_called_listen():
+    """And when it is pinned there, it starts Listen and not Python with nothing."""
+    if not WINDOWS:
+        return print("skipped: needs Windows")
+    import ctypes
+    user = ctypes.WinDLL("user32")
+    user.CreateWindowExW.argtypes = [ctypes.c_ulong, ctypes.c_wchar_p, ctypes.c_wchar_p, ctypes.c_ulong] + [ctypes.c_int] * 4 + [ctypes.c_void_p] * 4
+    user.CreateWindowExW.restype, user.DestroyWindow.argtypes = ctypes.c_void_p, [ctypes.c_void_p]
+    window = user.CreateWindowExW(0, "STATIC", "hidden", 0, 0, 0, 10, 10, None, None, None, None)
+    try:
+        assert set(taskbar_says(window).values()) == {None}
+        run.name_the_button(window)
+        said = taskbar_says(window)
+    finally:
+        user.DestroyWindow(window)
+    python = Path(sys.executable).with_name("pythonw.exe")
+    assert python.exists() and said == {2: f'"{python}" "{ROOT / "run.py"}" "--app"', 3: str(ROOT / "listen" / "ui" / "icon.ico") + ",0", 4: "WildWard Listen", 5: "WildWard.Listen"}, said
+    icon = ctypes.create_unicode_buffer("C:\\Bats, 2026\\icon.ico" + said[3][-2:], 260)   # what Windows makes of it when a folder has a comma in its name
+    ctypes.WinDLL("shlwapi").PathParseIconLocationW(icon)
+    assert icon.value == "C:\\Bats, 2026\\icon.ico", icon.value
+
+
+def test_a_taskbar_that_says_no_costs_only_the_name():
+    run.name_the_button(0)   # there is no such window
+    python, sys.executable = sys.executable, None   # Python does not always know where it is
+    try:
+        run.name_the_button(0)
+    finally:
+        sys.executable = python
+
+
+def test_the_window_of_listen_has_its_name():
+    if no_window():
+        return print("skipped: needs Windows and pywebview")
+    home = Path(tempfile.mkdtemp())
+    said = window(home, "import test_start, webview; print('button', test_start.taskbar_says(webview.windows[0].native.Handle.ToInt64()))", "--port", 0)
+    assert "'WildWard Listen'" in said and "'WildWard.Listen'" in said, said
+    shutil.rmtree(home, ignore_errors=True)
+
+
 if __name__ == "__main__":
     only = sys.argv[1:]
     if only[:1] == ["--window"]:

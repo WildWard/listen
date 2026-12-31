@@ -16,6 +16,8 @@ from pathlib import Path
 
 _AUDIOMOTH = re.compile(r"Recorded at (\d{2}:\d{2}:\d{2}) (\d{2}/\d{2}/\d{4})(?: \(UTC([+-]\d+(?::\d+)?)?\))? (?:by AudioMoth|during deployment) ([0-9A-F]+)")
 
+_TWICE = re.compile(r"(?i)^(\S.*?) (?=\1(?: |$))")
+
 
 def _chunks(path: Path, limit: int = 64):
     """Yield (id, bytes) for the RIFF chunks of a WAV file, skipping the audio data itself."""
@@ -37,6 +39,11 @@ def _chunks(path: Path, limit: int = 64):
             if size & 1:
                 f.seek(1, 1)
             yield cid, body
+
+
+def once(device: str) -> str:
+    """Some makers begin the model with their own name: "Pettersson Pettersson M500" is a Pettersson M500."""
+    return _TWICE.sub("", device)
 
 
 def _guano(text: str) -> dict:
@@ -61,7 +68,7 @@ def _guano(text: str) -> dict:
             out["time"] = t.replace(tzinfo=None).isoformat()
         except ValueError:
             pass
-    device = " ".join(x for x in (kv.get("Make"), kv.get("Model")) if x)
+    device = once(" ".join(x for x in (kv.get("Make"), kv.get("Model")) if x))
     if device:
         out["device"] = device
     if kv.get("Serial"):

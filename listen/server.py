@@ -90,6 +90,8 @@ class App:
                     fresh = Survey(path, te or 1)
                     if fresh.passes and not again:
                         fresh.notice = f"The scan was stopped. {len(fresh.pending())} new recordings are not in these results yet. Open the folder again and it goes on where it was."
+                        if n := fresh.waiting():
+                            fresh.notice = f"The scan was stopped. {len(fresh.pending())} new recordings are not in these results yet, and {n} of your labels wait for them. Open the folder again and it goes on where it was."
                     self.survey = fresh if fresh.passes else None
                     self.progress("Scan stopped. Open the folder again and it goes on where it was.")
                     self.state = "ready" if fresh.passes else "error"
@@ -105,6 +107,8 @@ class App:
                     fresh = None
                 if fresh and fresh.passes:   # what was there before is still on disk, untouched
                     fresh.notice = f"The scan failed: {e}. Your saved results are open and unchanged."
+                    if n := fresh.waiting():
+                        fresh.notice = f"The scan failed: {e}. Your saved results are open. {n} of your labels wait for recordings that have to be read first. Open the folder again to read them."
                     self.survey, self.state = fresh, "ready"
                 else:
                     self.state = "error"
@@ -231,8 +235,16 @@ def make_handler(app: App):
         def log_message(self, *args):  # keep the console quiet
             pass
 
-        def _send(self, body: bytes, ctype: str, code: int = 200):
+        def _send(self, body: bytes, ctype: str, code: int = 200, parts: bool = False):
+            """parts: the browser may ask for a piece of it. Without that nobody can jump in a sound."""
+            want, whole = re.fullmatch(r"bytes=(\d+)-(\d*)", self.headers.get("Range") or "") if parts else None, len(body)
+            if want and int(want[1]) <= (last := min(int(want[2] or whole), whole - 1)):
+                body, code = body[int(want[1]):last + 1], 206
             self.send_response(code)
+            if parts:
+                self.send_header("Accept-Ranges", "bytes")
+            if code == 206:
+                self.send_header("Content-Range", f"bytes {want[1]}-{last}/{whole}")
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
@@ -305,15 +317,19 @@ def make_handler(app: App):
                 try:
                     pid = int(Path(self.path[len("/big/"):]).stem)
                     f = app.survey.big_spectrogram(pid) if 0 <= pid < len(app.survey.passes) else None
-                except (ValueError, OSError):
+                except ValueError:
                     f = None
-                if f:
+                except (OSError, RuntimeError):   # the recording is gone, or another one has its name: the small picture was made when it was read
+                    f = app.survey.media / f"{app.survey.picture(pid)}.png"
+                if f and f.exists():
                     return self._send(f.read_bytes(), "image/png")
             if self.path.startswith("/media/") and app.survey:
                 name = Path(self.path[len("/media/"):]).name  # no directory tricks
+                if (n := Path(name)).stem.isdecimal() and int(n.stem) < len(app.survey.passes):
+                    name = app.survey.picture(int(n.stem)) + n.suffix
                 f = app.survey.media / name
                 if f.exists():
-                    return self._send(f.read_bytes(), mimetypes.guess_type(f.name)[0] or "application/octet-stream")
+                    return self._send(f.read_bytes(), mimetypes.guess_type(f.name)[0] or "application/octet-stream", parts=True)
             return self._json({"error": "not found"}, 404)
 
         def _post(self):
