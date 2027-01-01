@@ -1386,12 +1386,13 @@ class Survey:
                 activity[h][who] = activity[h].get(who, 0) + 1
         sources = {(p.get("time") or {}).get("source") for p in self.passes}
         sites, nights = self.sites_and_nights()
+        from . import count
         return {"id": self.id, "folder": str(self.folder), "time_expansion": self.time_expansion,
                 "passes": [{k: v for k, v in p.items() if k != "calls"} for p in self.passes],
                 "clusters": sorted(clusters.values(), key=lambda c: c["id"]), "skipped": self.skipped, "notice": self.notice, "results": str(self.results),
                 "utc_files": sum(1 for m in self.files_meta.values() if m.get("utc")), "activity": activity, "time_source": sorted(s for s in sources if s),
                 "known_species": self.known_species(), "bands": self.known_frequencies(), "sites": sites, "nights": nights, "wind": self.wind_risk(),
-                "self_check": self.self_check(), "second_opinion": self.second_summary(),
+                "counts": count.counts(self), "self_check": self.self_check(), "second_opinion": self.second_summary(),
                 "context": self.context.get("survey", {}), "context_options": CONTEXT_OPTIONS, "regions": sorted(REGIONS),
                 "reference": {"path": self.reference_path, "species": len(self.reference["species"]),
                               "passes": int(len(self.reference["y"]))} if self.reference else None}

@@ -7,7 +7,7 @@ from collections import Counter
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from . import names, whombat
+from . import count, names, whombat
 from .engine import Survey
 from .guano import ENOUGH_SPECIES
 
@@ -75,17 +75,22 @@ def calls_table(survey: Survey) -> Path:
 ACTIVITY_FIELDS = ["site", "night", "species", "reviewed_passes", "suggested_passes", "minutes_with_activity", "recordings", "recorded_minutes", "unchecked_not_counted"]
 
 
+def effort(survey: Survey) -> dict[tuple[str, str], list]:
+    """How much was recorded: {(site, night): [recordings, minutes]}, also for nights without a single pass."""
+    spent = {}
+    for rel, info in survey.files.items():
+        if info.get("start"):
+            start = (datetime.fromisoformat(info["start"]) + timedelta(hours=survey.hours_for(rel))).isoformat()   # the same clock as the passes
+            e = spent.setdefault((survey.site_of(rel) or "", which_night(start, info.get("source"))), [0, 0.0])
+            e[0], e[1] = e[0] + 1, e[1] + (info.get("seconds") or 0) / 60
+    return spent
+
+
 def activity_rows(survey: Survey) -> list[dict]:
     """Passes per site, night and species, next to how much was recorded: what a survey report needs. A night with
     recordings and no bats gets a row too. Passes marked as not a bat are left out. Those that only Listen takes for it are left
     out as well, but every row of that night says how many they are: some of them are bats."""
-    effort, seen, unchecked = {}, {}, Counter()
-    for rel, info in survey.files.items():
-        if info.get("start"):
-            start = (datetime.fromisoformat(info["start"]) + timedelta(hours=survey.hours_for(rel))).isoformat()   # the same clock as the passes
-            key = (survey.site_of(rel) or "", which_night(start, info.get("source")))
-            e = effort.setdefault(key, [0, 0.0])
-            e[0], e[1] = e[0] + 1, e[1] + (info.get("seconds") or 0) / 60
+    spent, seen, unchecked = effort(survey), {}, Counter()
     for p in survey.bat_passes():
         iso = (p.get("time") or {}).get("iso")
         if not iso:
@@ -98,8 +103,8 @@ def activity_rows(survey: Survey) -> list[dict]:
         r[0 if p["label"] else 1] += 1
         r[2].add(iso[:16])
     rows = []
-    for site, night in sorted(set(effort) | set(seen) | set(unchecked)):
-        n, minutes = effort.get((site, night), ("", ""))
+    for site, night in sorted(set(spent) | set(seen) | set(unchecked)):
+        n, minutes = spent.get((site, night), ("", ""))
         more = {"recordings": n, "recorded_minutes": round(minutes, 1) if n else "", "unchecked_not_counted": unchecked[site, night]}
         for sp, (lab, sug, mins) in sorted(seen.get((site, night), {}).items()) or [("", (0, 0, ()))]:
             rows.append({"site": site, "night": night, "species": sp, "reviewed_passes": lab, "suggested_passes": sug,
@@ -111,10 +116,17 @@ def activity_table(survey: Survey) -> Path:
     return _table(survey.results / "activity.csv", activity_rows(survey), ACTIVITY_FIELDS)
 
 
+def count_table(survey: Survey) -> Path | None:
+    path, rows = survey.results / "night_counts.csv", count.table(survey)
+    if rows:
+        return _table(path, rows)
+    path.unlink(missing_ok=True)   # of an earlier export, when the labels have been taken back since
+
+
 def export(survey: Survey) -> dict:
     survey.results.mkdir(exist_ok=True)
     out, problems = {"folder": str(survey.results)}, []
-    for key, make in (("csv", passes_table), ("calls", calls_table), ("activity", activity_table), ("report", page),
+    for key, make in (("csv", passes_table), ("calls", calls_table), ("activity", activity_table), ("counts", count_table), ("report", page),
                       ("occurrences", darwin_core), ("whombat", whombat.export)):
         try:
             got = make(survey)
@@ -174,6 +186,12 @@ def page(survey: Survey) -> Path:
         head = "".join(f"<th>{k.replace('_', ' ').capitalize()}</th>" for k in ACTIVITY_FIELDS)
         activity = (f"<h2>Activity per site and night</h2><p class='note'>A night runs from noon to noon. Unchecked not counted: passes of that site and night that Listen takes for not a bat and nobody has checked. Some can be bats. Every row of the same site and night carries the same number. The whole table is in activity.csv"
                     + (f", the first 400 of {len(act)} rows are shown here" if len(act) > 400 else "") + f".</p><table><tr>{head}</tr>{cells}</table>")
+    counted = ""
+    if rows := [r for r in count.table(survey) if r["kind"] == "all bats"][:400]:
+        cells = "".join(f"<tr><td>{html.escape(r['site'])}</td><td>{html.escape(r['night'])}</td><td><b>{r['bat_passes']}</b></td><td>{r['from']} to {r['to']}</td><td>{r['answered_at_random']} of {r['passes']}</td><td>{r['recorded_minutes']}</td></tr>" for r in rows)
+        counted = ("<h2>Counted nights</h2><p class='note'>A person answered passes drawn at random, and the share of bats among them was taken for the whole night. The range holds what chance does, in 95 of 100 cases. "
+                   "It knows nothing of wrong answers. These are passes and not animals. The kinds are in night_counts.csv.</p>"
+                   f"<table><tr><th>Site</th><th>Night</th><th>Bat passes</th><th>Range</th><th>Answered</th><th>Recorded minutes</th></tr>{cells}</table>")
     skipped = ("<h2>Files that were not read</h2><ul>" + "".join(f"<li>{html.escape(k['file'])}: {html.escape(k['reason'])}</li>" for k in survey.skipped[:300])
                + (f"<li>and {len(survey.skipped) - 300} more</li>" if len(survey.skipped) > 300 else "") + "</ul>") if survey.skipped else ""
     text = f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Survey report</title>
@@ -188,6 +206,7 @@ h1{{margin:0 0 4px}}table{{border-collapse:collapse;width:100%;margin:16px 0}}td
 {odd_note}
 {wind_note}
 <table><tr><th>Species</th><th>Reviewed passes</th><th>Suggested, unreviewed</th></tr>{table}</table>
+{counted}
 {activity}
 <p class="note">Suggestions come from a classifier trained on the reviewed passes of this survey and on the reference library,
 if one was used. Treat unreviewed suggestions as leads, not identifications.</p>{skipped}</body></html>"""

@@ -3,6 +3,7 @@ stand-in for the Perch model, so they need neither a download nor much time.
 
 Run with:  python -m pytest tests      or      python tests/test_scan.py
 """
+import csv
 import json
 import os
 import shutil
@@ -20,7 +21,7 @@ from scipy import signal
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from listen import calls, detect, embed, engine, guano, metadata, names, reference, report, server, timestamps  # noqa: E402
+from listen import calls, count, detect, embed, engine, guano, metadata, names, reference, report, server, timestamps  # noqa: E402
 
 RNG = np.random.default_rng(3)
 
@@ -357,6 +358,131 @@ def test_a_sure_genus_is_a_bat():
     open_ = [p for p in s.passes if not p["label"]]
     assert any(p["top"][0][0] == names.NOT_A_BAT and p["genus"] == "Myotis" for p in open_), "the case does not come up, make it again"
     assert not [p for p in open_ if names.is_noise(p["suggestion"]) and p["genus"]]
+
+
+def made_up_nights(nights=(400, 400), bats=.2, seed=0):
+    """A survey without recordings: evenings at the river, each one full of bats at the start."""
+    s, rng = engine.Survey(folder()), np.random.default_rng(seed)
+    for d, n in enumerate(nights):
+        f = f"River/2026102{4 + d}_200000.wav"
+        s.files[f] = {"print": f"sound {d}", "seconds": 3600 * (d + 1), "start": f"2026-10-2{4 + d}T20:00:00", "source": "filename"}
+        for i in range(n):
+            s.passes.append({"id": len(s.passes), "file": f, "start": float(i * 5), "end": i * 5 + 1.0, "label": None, "suggestion": None, "confidence": None, "cluster": 0, "peak_khz": 50., "measures": {},
+                             "sound": {}, "calls": [], "channel": 0, "snr_db": 20., "time": {"iso": f"2026-10-2{4 + d}T21:00:00", "hour": 21, "source": "filename"}, "true": bool(rng.random() < (bats * 3 if i < n / 4 else bats / 3))})
+    s.emb = np.zeros((len(s.passes), 1536), np.float32)
+    return s
+
+
+def answer(s, ids):
+    for i in ids:
+        s.passes[i]["label"] = "Myotis muricola" if s.passes[i]["true"] else names.NOT_A_BAT
+
+
+def counted(s, night=None):
+    return next(r for r in count.counts(s) if r["night"] == night)
+
+
+def draw(s, n, night=None):
+    """The first n passes that are asked for, given as the page gets them: some at a time."""
+    asked = []
+    while len(asked) < n:
+        few = counted(s, night)["next"][:n - len(asked)]
+        answer(s, few)
+        asked += few
+    for i in asked:
+        s.passes[i]["label"] = None
+    return asked
+
+
+def test_a_night_is_counted_from_a_fair_draw():
+    s, night = made_up_nights((3000,)), "2026-10-24"
+    true = sum(p["true"] for p in s.passes)
+    first, line = counted(s, night), draw(s, 500, night)
+    assert len(count.counts(s)) == 1 and (first["site"], first["passes"], first["answered"], first["all"]) == ("River", 3000, 0, None) and first["next"] == line[:count.NEXT]
+    assert len({i < 750 for i in line[:40]}) == 2 and line != sorted(line)   # from all over the night, not from its start
+    answer(s, line[:400])
+    c = counted(s, night)
+    assert c["answered"] == 400 and c["all"]["from"] <= true <= c["all"]["to"] and c["all"]["from"] < c["all"]["passes"] < c["all"]["to"] and c["kinds"]["Myotis muricola"] == c["all"], (c["all"], true)
+    # answers the user picks himself, here the bats at the start of the night, change nothing
+    before = c["all"]
+    answer(s, [p["id"] for p in s.passes if p["true"] and not p["label"] and p["id"] not in line][:100])
+    assert counted(s, night)["all"] == before
+    answer(s, [p["id"] for p in s.passes])
+    c = counted(s, night)
+    assert (c["answered"], c["all"]["passes"], c["all"]["from"], c["all"]["to"], c["all"]["good"], c["next"], c["more"]) == (3000, true, true, true, True, [], None)
+
+
+def test_all_nights_of_a_site_are_counted_together():
+    s = made_up_nights((900, 500, 700))
+    rows = count.counts(s)
+    assert [r["night"] for r in rows] == [None, "2026-10-24", "2026-10-25", "2026-10-26"] and rows[0]["passes"] == 2100
+    answer(s, draw(s, 600))
+    whole, *nights = count.counts(s)
+    assert whole["answered"] == 600 == sum(r["answered"] for r in nights) and min(r["answered"] for r in nights) > 50   # the same answers count for the nights
+    assert whole["all"]["from"] <= sum(p["true"] for p in s.passes) <= whole["all"]["to"]
+    s.passes[0]["file"] = "Cave/20261024_200000.wav"   # another site is another count
+    assert [(r["site"], r["night"]) for r in count.counts(s)][:2] == [("Cave", "2026-10-24"), ("River", None)]
+
+
+def test_a_skipped_pass_holds_the_count():
+    s = made_up_nights((400,))
+    line = draw(s, 200, "2026-10-24")
+    answer(s, line[:50] + line[51:200])
+    c = counted(s, "2026-10-24")
+    assert c["answered"] == 50 and c["next"][0] == line[50] and not c["all"]["good"]
+    answer(s, [line[50]])
+    assert counted(s, "2026-10-24")["answered"] == 200
+
+
+def test_the_draw_stays_when_recordings_are_renamed_or_listen_changes_its_mind():
+    s = made_up_nights((400,))
+    line = draw(s, 200, "2026-10-24")
+    for p in s.passes:
+        p["suggestion"], p["confidence"], p["cluster"] = names.NOT_A_BAT, .9, p["id"] % 7
+    s.files["River/first evening.wav"] = s.files.pop("River/20261024_200000.wav")
+    for p in s.passes:
+        p["file"] = "River/first evening.wav"
+    assert draw(s, 200, "2026-10-24") == line
+
+
+def test_two_microphones_are_drawn_apart():
+    """The same bat in both channels of a recording: if the two passes stood next to each other in the line, one bat would count like two answers."""
+    s = made_up_nights((300,))
+    for p in s.passes[150:]:
+        p["start"], p["channel"] = s.passes[p["id"] - 150]["start"], 1
+    line = draw(s, 300, "2026-10-24")
+    assert sum(abs(a - b) == 150 for a, b in zip(line, line[1:])) < 10
+
+
+def test_the_range_keeps_its_promise():
+    """In 300 made-up nights the truth has to lie in the range about as often as it says, also with the stop at 20%."""
+    rng, inside = np.random.default_rng(5), 0
+    for _ in range(300):
+        y = rng.random(2000) < .25
+        hits, n = np.cumsum(y), count.FIRST
+        while not (c := count._count(int(hits[n - 1]), n, 2000))["good"]:
+            n += 10
+        inside += c["from"] <= y.sum() <= c["to"]
+    assert inside >= 276, inside   # 92%
+    for k, n, total in ((0, 50, 60), (50, 50, 60), (3, 100, 104), (1, 1, 2), (0, 5, 5)):   # what has been answered is certain, also at the edges
+        c = count._count(k, n, total)
+        assert k <= c["from"] <= c["passes"] <= c["to"] <= total - (n - k), (k, n, total, c)
+
+
+def test_counts_are_exported_once_there_are_enough_answers():
+    s = made_up_nights()
+    assert report.export(s)["counts"] is None and not (s.results / "night_counts.csv").exists() and "Counted nights" not in (s.results / "report.html").read_text(encoding="utf8")
+    answer(s, draw(s, count.FIRST, "2026-10-25"))
+    out = report.export(s)
+    rows = list(csv.DictReader(open(out["counts"], encoding="utf-8-sig")))
+    assert [r["kind"] for r in rows] == ["all bats", "Myotis muricola"] and (rows[0]["night"], rows[0]["answered_at_random"], rows[0]["recorded_minutes"]) == ("2026-10-25", "100", "120.0"), rows
+    assert int(rows[0]["from"]) <= int(rows[0]["bat_passes"]) <= int(rows[0]["to"]) and "Counted nights" in (s.results / "report.html").read_text(encoding="utf8")
+    answer(s, draw(s, count.FIRST + 20))
+    rows = list(csv.DictReader(open(report.export(s)["counts"], encoding="utf-8-sig")))
+    assert ("all nights", "180.0") in {(r["night"], r["recorded_minutes"]) for r in rows}
+    for p in s.passes:
+        p["label"] = None
+    assert report.export(s)["counts"] is None and not (s.results / "night_counts.csv").exists()
 
 
 def test_dates_clock_and_open_tables():

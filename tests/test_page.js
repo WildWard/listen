@@ -336,6 +336,39 @@ const TESTS = {
     page.run('survey.passes[5].label = null; survey.passes[5].suggestion = "Not a bat"'); page.click("Export"); await page.idle(); page.click("Look through them"); assert(page.pass !== null && page.run("view") === "quick");
   },
 
+  async a_night_is_counted_from_random_answers({ page, disk }) {
+    page.click(page.$('[data-view="season"]')); assert(!/Count a night/.test(page.text));   // 12 passes are no night
+    const c = { site: "River", night: "2026-10-24", passes: 400, answered: 0, next: [7, 2, 9], all: null, kinds: {}, more: null };
+    page.run(`survey.counts = [${JSON.stringify(c)}]; render()`); assert(/Count a night/.test(page.text) && /River · 2026-10-24/.test(page.text) && !/All nights of a site/.test(page.text));
+    page.run(`survey.counts = [${JSON.stringify({ ...c, night: null })}, ${JSON.stringify(c)}]; render()`); assert(/River · all nights together/.test(page.text) && /All nights of a site together take about/.test(page.text));
+    page.click(page.doc.querySelectorAll("[data-count]")[1]); assert(page.pass === 7 && /0 answered. A first number comes after 30/.test(page.text), page.text);
+    page.run('survey.counts[1] = { ...survey.counts[1], answered: 40, all: { passes: 120, from: 70, to: 190, good: false }, more: 260, next: [7, 2, 9, 4, 11] }; render()');   // the server has sent the next ones
+    assert(/40 answered, about 120 bat passes \(70 to 190\)\. About 260 more answers/.test(page.text), page.text);
+    assert.deepStrictEqual([...page.run("Q.order")], [7, 2, 9, 4, 11]);
+    page.key("s"); assert(page.pass === 2 && /comes back in a moment/.test(page.message));   // it does not get lost
+    assert.deepStrictEqual([...page.run("Q.order")], [2, 9, 4, 11, 7]);
+    page.run("survey.counts[1].all.good = true; render()"); assert(/You can stop here or go on/.test(page.text));
+    page.key("x"); await page.idle(); assert(disk()[2] === "Not a bat");
+    page.click(page.$('[data-view="quick"]')); assert(!/A first number|You can stop here/.test(page.text) && page.run("Q.counting") === null);
+  },
+
+  async a_count_is_the_answer_of_the_user_and_not_of_listen({ page, disk }) {
+    const c = { site: "", night: "2026-10-24", passes: 400, answered: 0, next: [7, 2, 9], all: null, kinds: {}, more: null };
+    page.run(`Object.assign(survey.passes[7], { suggestion: "Not a bat", confidence: .9, misfit: null, top: [["Not a bat", .9], ["Rhinolophus affinis", .06], ["Myotis muricola", .04]] });
+      Object.assign(survey.passes[2], { suggestion: "Rhinolophus affinis", confidence: .9, misfit: { low: 1, high: 2, f_khz: 3 }, top: [["Rhinolophus affinis", .9], ["Myotis muricola", .06], ["Kerivoula papillosa", .04]] });
+      survey.counts = [${JSON.stringify(c)}]; startCount(countKey(survey.counts[0]))`);
+    const names = () => page.doc.querySelectorAll(".alt").map(b => b.dataset.qlabel), open = disk().filter(l => !l).length;
+    for (const id of [7, 2]) {   // what Listen takes for a bat and what it takes for noise look the same
+      assert(page.pass === id && !page.offered && /What is it\?/.test(page.text) && !/Listen suggests|%/.test(page.$(".decide").textContent) && !/Frequency check/.test(page.$(".flags").textContent), page.text);
+      assert.deepStrictEqual(names(), ["Myotis muricola", "Rhinolophus affinis"]);
+      page.key("Enter"); assert(page.focus.id === "qtype" && disk().filter(l => !l).length === open); page.key("Escape");   // Enter agrees to nothing
+      page.key("s");
+    }
+    assert(page.pass === 9); page.key("s"); assert(page.pass === 7); page.key("n"); await page.idle(); assert.strictEqual(disk()[7], "Unknown (not in library)");
+    page.key("ArrowLeft"); assert(page.pass === 7 && /Already labelled/.test(page.text));
+    page.click(page.$('[data-view="quick"]')); assert(page.offered);   // outside the count Listen says again what it thinks
+  },
+
   async every_button_can_be_reached_with_tab({ page }) {
     const reached = new Set();
     for (let n = 0; n < 60; n++) { page.key("Tab"); reached.add(page.focus); }

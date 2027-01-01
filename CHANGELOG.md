@@ -1,6 +1,10 @@
 # Changes
 
 ## Not released yet
+- **Count a night** (under *Sites & nights*): answer passes drawn at random, and Listen works out how many bat passes the whole night holds, or all nights of a site together, with a range. In our tests on eight nights from Sumatra 100 to 600 answers were enough for plus and minus 20%, and a whole site with 12,000 to 15,000 passes took about as many. It counts passes and not animals, and on quiet nights wrong answers weigh heavily.
+  - The order is random and fixed, so neither you nor Listen can pick the easy ones. A pass you skip comes back later, because leaving out the hard ones would make the count wrong.
+  - While you count, Listen does not say what it thinks. The answer has to be yours.
+  - The results are in `report.html` and, for all bats and each kind, in `night_counts.csv`.
 - `activity.csv` has a new last column, `unchecked_not_counted`: how many passes of that site and night are left out only because Listen takes them for "not a bat", and nobody has looked. Every row of the same site and night carries the same number, so count it only once for each. Until now a night like that could read like a night without bats.
 - A button to go through exactly these passes, in the order they were recorded: under *Sites & nights* and after every export.
 - A pass whose genus Listen is sure of is no longer taken for "not a bat" because the species of that genus share the votes. Rare: it did not happen once in our test recordings.

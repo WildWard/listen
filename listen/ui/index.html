@@ -397,7 +397,7 @@ function showScanning() {
 
 async function loadSurvey() {
   arrived(await (await fetch("/api/survey")).json());
-  Q.order = null; Q.back = false; expanded.clear(); unpicked.clear();   // pass numbers belong to one survey only
+  Q.order = null; Q.back = false; Q.counting = null; expanded.clear(); unpicked.clear();   // pass numbers belong to one survey only
   chrome(true);
   if (!survey.passes.length && view === "quick") view = "todo";
   undo.length = 0;
@@ -527,7 +527,7 @@ function draw() {
 // while Listen retrains after every label. Labels are saved in the background, one after another.
 // shown: the pass on the screen. pending: labels on their way (run.py asks for them when the window closes). saved: the labels as the server has them.
 // ok: the last request got through.
-const Q = { order: null, pos: 0, shown: null, session: 0, started: null, pending: new Map(), saved: [], ok: true, chain: Promise.resolve(), autoplay: false, lastPlayed: null };
+const Q = { order: null, counting: null, pos: 0, shown: null, session: 0, started: null, pending: new Map(), saved: [], ok: true, chain: Promise.resolve(), autoplay: false, lastPlayed: null };
 try { Q.autoplay = localStorage.getItem("wildward-autoplay") === "1"; } catch (e) { /* default off: bat calls are loud */ }
 
 function buildQueue() {
@@ -544,6 +544,7 @@ function buildQueue() {
 
 function quickPass() {
   if (!Q.order) buildQueue();
+  for (const i of (counted() || { next: [] }).next) if (!Q.order.includes(i)) Q.order.push(i);   // the server sends the next ones with every answer
   // skip anything labelled since (in the group view, say), unless the reviewer stepped back to it
   while (Q.pos < Q.order.length && survey.passes[Q.order[Q.pos]].label && !Q.back) Q.pos++;
   return Q.pos < Q.order.length ? survey.passes[Q.order[Q.pos]] : null;
@@ -562,6 +563,11 @@ function renderQuick() {
   const p = quickPass();
   if (!survey.passes.length) { $("#main").innerHTML = `<p class="empty">${t("No bat passes found in this folder.")}</p>`; return; }
   if (!p) {
+    if (counted()) {
+      $("#main").innerHTML = `<section class="start qr" style="text-align:center"><p class="eyebrow">${t("Count a night")}</p>${countLine()}
+        <p style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap"><button class="btn" data-view="season">${t("Sites & nights")}</button><button class="btn ghost" data-qback="1" aria-keyshortcuts="ArrowLeft" ${Q.pos ? "" : "disabled"}>${t("Back")} <kbd>←</kbd></button></p></section>`;
+      return;
+    }
     const open = survey.passes.filter(x => !x.label).length;   // skipped, or the label could not be saved
     $("#main").innerHTML = `<section class="start qr" style="text-align:center"><p class="eyebrow">${t("Quick review")}</p>
       <h2>${!open ? t("Everything is reviewed. Export the results when you're ready.") : open === 1 ? t("1 pass still has no label.") : t("{0} passes still have no label.", open)}</h2>
@@ -571,7 +577,9 @@ function renderQuick() {
   }
   Q.shown = p.id;
   const m = p.measures || {}, fc = m.f_char_khz ?? p.peak_khz, left = Q.order.length - Q.pos;
-  const pr = primary(p), alts = (p.top || []).filter(a => !pr || a[0] !== pr.label).slice(0, 3);
+  // An answer that counts must not be Listen's: no suggestion, and at most two names to choose from, by the alphabet. Three would mean that "not a bat" is not among its guesses.
+  const blind = !!counted() && !p.label;
+  const pr = blind ? null : primary(p), alts = blind ? (p.top || []).filter(a => isName(a[0])).slice(0, 2).sort((a, b) => a[0] < b[0] ? -1 : 1) : (p.top || []).filter(a => !pr || a[0] !== pr.label).slice(0, 3);
   const known = (survey.known_species || []).length;
   const bands = nearBands(fc);
   const tm = (p.time || {}).iso ? p.time.iso.slice(11, 16) : null;
@@ -596,19 +604,20 @@ function renderQuick() {
         <div class="rail" aria-label="${t("Known species near this frequency")}">${bands.length ? `<span class="cap">${t("Known bands")}</span>` : ""}${bands.map(b => `<i class="tick ${b.near ? "near" : ""}" style="top:${khzTop(b.khz)}%"></i><div class="band ${b.near ? "near" : ""}" data-top="${khzTop(b.khz)}" style="top:${khzTop(b.khz)}%"><em>${esc(abbr(b.sp))}</em><small>${b.khz.toFixed(0)}</small></div>`).join("")}</div>
       </div>
       <div class="flags">
+      ${countLine()}
       ${p.unusual ? `<p class="unusual" role="note"><b>${t("Unusual frequency")}</b> · ${t("Calls around {0} kHz, {1}% from the closest species you know ({2}, {3} kHz). Could be a species missing from your library.", p.unusual.f_khz, Math.round(p.unusual.gap * 100), `<i class="tx">${esc(p.unusual.nearest)}</i>`, p.unusual.nearest_khz)}</p>` : ""}
-      ${p.misfit && !p.label && p.suggestion ? `<p class="unusual" role="note"><b>${t("Frequency check")}</b> · ${t("Listen suggests {0}, but the {0} recordings it knows call at {1} to {2} kHz and this pass measures {3} kHz. That can be a harmonic, a second bat in the recording, or a wrong suggestion. Look twice before confirming.", `<i class="tx">${esc(p.suggestion)}</i>`, p.misfit.low, p.misfit.high, p.misfit.f_khz)}</p>` : ""}
+      ${p.misfit && !p.label && p.suggestion && !blind ? `<p class="unusual" role="note"><b>${t("Frequency check")}</b> · ${t("Listen suggests {0}, but the {0} recordings it knows call at {1} to {2} kHz and this pass measures {3} kHz. That can be a harmonic, a second bat in the recording, or a wrong suggestion. Look twice before confirming.", `<i class="tx">${esc(p.suggestion)}</i>`, p.misfit.low, p.misfit.high, p.misfit.f_khz)}</p>` : ""}
       ${p.unexpected && !p.label && pr && !pr.genus ? `<p class="unusual" role="note"><b>${t("Not expected here")}</b> · ${t("{0} is not on the species list for {1}. Check carefully before confirming.", `<i class="tx">${esc(p.suggestion)}</i>`, t(p.unexpected))}</p>` : ""}
       </div>
       <div class="decide">
         ${p.label ? `<div class="done-tag">✓ ${t("Labelled as")} ${labelText(p.label)}</div>` : ""}
         <button class="playbig" data-qplay="1" aria-label="${slowly(t("Play, slowed down 10x"))}" title="${slowly(t("Play, slowed down 10x"))} (Space)" aria-keyshortcuts="Space">▶</button>
         <div class="verdict">
-            <p class="eyebrow">${pr ? (pr.genus ? t("Listen suggests the genus") : t("Listen suggests")) : p.label ? t("Already labelled") : alts.length ? t("No clear call") : t("No suggestion yet")}</p>
-            ${pr ? `<p class="name ${isName(pr.label) ? "" : "plain"}">${esc(tr(pr.label))}${pr.genus ? " sp." : ""}</p>` : `<p class="name plain">${p.label ? t("Press S to keep it, or pick a new label.") : known < 2 ? t("Label two species and Listen starts suggesting.") : alts.length ? t("Insects, rain or a bat far away?") : t("Type the species.")}</p>${!p.label && alts.length ? `<p class="sub">${t("If you can hear a bat, these are only guesses:")}</p>` : ""}`}
+            <p class="eyebrow">${blind ? t("Your answer") : pr ? (pr.genus ? t("Listen suggests the genus") : t("Listen suggests")) : p.label ? t("Already labelled") : alts.length ? t("No clear call") : t("No suggestion yet")}</p>
+            ${blind ? `<p class="name plain">${t("What is it?")}</p><p class="sub">${t("While you count, Listen keeps its own guess back, so that the answer is yours.")}</p>` : pr ? `<p class="name ${isName(pr.label) ? "" : "plain"}">${esc(tr(pr.label))}${pr.genus ? " sp." : ""}</p>` : `<p class="name plain">${p.label ? t("Press S to keep it, or pick a new label.") : known < 2 ? t("Label two species and Listen starts suggesting.") : alts.length ? t("Insects, rain or a bat far away?") : t("Type the species.")}</p>${!p.label && alts.length ? `<p class="sub">${t("If you can hear a bat, these are only guesses:")}</p>` : ""}`}
             ${pr && pr.conf != null ? `<div class="level"><span class="bar"><i style="width:${pct99(pr.conf)}%"></i></span>${pct99(pr.conf)}%${pr.conf < 0.7 ? " · " + t("(unsure)") : ""}</div>` : pr ? `<p class="sub">${t("closest of the {0} species it knows: {1}", known, esc(pr.label))}</p>` : ""}
             ${pr && pr.genus ? `<p class="sub">${t("Best species guess: {0} ({1}%)", `<i class="tx">${esc(p.suggestion)}</i>`, Math.round(p.confidence * 100))}</p>` : ""}
-            ${secondLine(p, p.label || (pr && pr.label))}
+            ${blind ? "" : secondLine(p, p.label || (pr && pr.label))}
         </div>
         ${pr ? `<button class="btn confirm" data-qlabel="${esc(pr.label)}" aria-keyshortcuts="Enter">${t("Confirm")} <kbd>Enter</kbd></button>` : "<span></span>"}
         <div class="row2">
@@ -620,7 +629,7 @@ function renderQuick() {
           <button class="btn ghost" data-qback="1" aria-keyshortcuts="ArrowLeft" ${Q.pos ? "" : "disabled"}>${t("Back")} <kbd>←</kbd></button>
         </div>
       </div>
-      <div class="under"><span><b>${left}</b> ${t("left to review")}</span>
+      <div class="under">${counted() ? `<button class="more" data-view="season">${t("Sites & nights")}</button>` : `<span><b>${left}</b> ${t("left to review")}</span>`}
         <span><b>${Q.session}</b> ${t("passes labelled")}${Q.session >= 3 && Q.started ? ` · ${t("About {0} per minute", (Q.session / Math.max(1, (Date.now() - Q.started) / 60000)).toFixed(1))}` : ""}</span>
         ${Q.pending.size ? `<span>${t("Learning from your labels…")}</span>` : quickCheck()}
         <span><kbd>Space</kbd> ${t("Play again")} · <kbd>/</kbd> ${t("Type a species")} · <kbd>Ctrl Z</kbd> ${t("Undo")}</span>
@@ -952,11 +961,38 @@ function uncheckedHtml() {
   return n ? `<p class="unusual" role="note" style="margin:0 0 18px">${t("Left out of activity.csv because Listen takes them for \"not a bat\", and nobody has checked them: {0}. Some can be bats.", n.toLocaleString())} <button class="more" data-unchecked="1">${t("Look through them")}</button></p>` : "";
 }
 
+// ---- counting a night: answers to passes in a fixed random order, and what they say about the whole night (listen/count.py) ----
+const countKey = c => JSON.stringify([c.site, c.night]);
+const counted = () => Q.counting && (survey.counts || []).find(c => countKey(c) === Q.counting);
+const nightName = c => esc([c.site, c.night === null ? t("all nights together") : c.night === "unknown" ? t("unknown") : c.night].filter(Boolean).join(" · "));   // night null: all nights of the site
+function startCount(key) {
+  const c = (survey.counts || []).find(x => countKey(x) === key);
+  if (!c || !c.next.length) return;
+  Q.counting = key; Q.order = [...c.next]; Q.pos = 0; Q.back = false; view = "quick"; render(); window.scrollTo(0, 0);
+}
+function countLine() {   // above the buttons of Quick review, while a night is being counted
+  const c = counted();
+  if (!c) return "";
+  const n = c.answered, all = c.all;
+  return `<p class="unusual" role="status" style="margin:0 0 12px"><b>${nightName(c)}</b> · ${all && n >= 30
+    ? t("{0} answered, about {1} bat passes ({2} to {3}).", n, all.passes, all.from, all.to) + " " + (all.good ? t("Good enough: the range is within plus and minus 20%. You can stop here or go on.") : c.more ? t("About {0} more answers for plus and minus 20%.", c.more) : "")
+    : t("{0} answered. A first number comes after {1}.", n, 30)}</p>`;
+}
+function countHtml() {
+  const rows = (survey.counts || []).filter(c => c.passes >= 30);
+  if (!rows.length) return "";
+  return `<section class="panel"><h2>${t("Count a night")}</h2>
+    <p class="hint">${t("Answer passes drawn at random, and Listen works out how many bat passes the whole night holds, with a range. In our test nights 100 to 600 answers were enough for plus and minus 20%. It counts passes and not animals, and on quiet nights wrong answers weigh heavily.")}${rows.some(c => c.night === null) ? " " + t("All nights of a site together take about as many answers as one night.") : ""}</p>
+    <div style="overflow-x:auto"><table class="sum"><tr><th>${t("Night")}</th><th>${t("Passes")}</th><th>${t("Answered")}</th><th>${t("Bat passes")}</th><th></th></tr>
+    ${rows.slice(0, 200).map(c => `<tr><td>${nightName(c)}</td><td>${c.passes}</td><td>${c.answered}</td><td>${c.all && c.answered >= 30 ? `<b>${c.all.passes}</b> (${t("{0} to {1}", c.all.from, c.all.to)})${c.all.good ? " ✓" : ""}` : "-"}</td>
+      <td>${c.next.length ? `<button class="more" data-count="${esc(countKey(c))}">${c.answered ? t("Go on counting") : t("Count it")}</button>` : ""}</td></tr>`).join("")}</table></div></section>`;
+}
+
 function seasonHtml() {
   const sites = survey.sites || [], nights = survey.nights || [];
   let out = survey.skipped.length ? `<section class="panel"><h2>${t("Files that were not read")}</h2><div style="overflow:auto;max-height:260px"><table class="sum">
     ${survey.skipped.slice(0, 500).map(k => `<tr><td>${esc(k.file)}</td><td>${esc(tr(k.reason))}</td></tr>`).join("")}</table></div></section>` : "";
-  out += uncheckedHtml() + conditionsHtml(sites);
+  out += uncheckedHtml() + countHtml() + conditionsHtml(sites);
   const located = sites.filter(s => s.lat != null);
   if (located.length) {
     // offline "map": detector positions scaled to their bounding box, north up
@@ -1005,11 +1041,12 @@ function seasonHtml() {
 
 document.addEventListener("click", async e => {
   const el = e.target.closest("button, img, input") || e.target;
-  if (el.dataset.view) { view = el.dataset.view; if (view === "quick") { Q.order = null; Q.back = false; } render(); window.scrollTo(0, 0); }
+  if (el.dataset.view) { view = el.dataset.view; if (view === "quick") { Q.order = null; Q.back = false; Q.counting = null; } render(); window.scrollTo(0, 0); }
   if (el.dataset.unchecked) {   // Quick review of these only, night by night
     Q.order = unchecked().sort((a, b) => a.file < b.file ? -1 : a.file > b.file ? 1 : a.start - b.start).map(p => p.id);
-    Q.pos = 0; Q.back = false; view = "quick"; render(); window.scrollTo(0, 0);
+    Q.pos = 0; Q.back = false; Q.counting = null; view = "quick"; render(); window.scrollTo(0, 0);
   }
+  if (el.dataset.count) startCount(el.dataset.count);
   if (el.dataset.browse) {
     const folder = await window.pywebview.api.pick_folder();
     if (folder) $("#" + el.dataset.browse).value = folder;
@@ -1017,7 +1054,14 @@ document.addEventListener("click", async e => {
   if (el.dataset.play) playPass(el.dataset.play);
   if (el.dataset.qplay) playPass(Q.shown);
   if (el.dataset.qlabel) quickLabel(el.dataset.qlabel);
-  if (el.dataset.qskip) { Q.back = false; Q.pos++; Q.lastPlayed = null; render(); }
+  if (el.dataset.qskip) {
+    if (counted() && !survey.passes[Q.shown].label) {   // leaving out the hard ones would make the count wrong: it comes back ten passes later
+      const at = Q.order.indexOf(Q.shown);
+      Q.order.splice(at, 1); Q.order.splice(at + 10, 0, Q.shown); Q.pos = at;
+      toast(t("The count waits for this pass, so it comes back in a moment. Answer it as well as you can: N is a bat you cannot name."), 7000);
+    } else Q.pos++;
+    Q.back = false; Q.lastPlayed = null; render();
+  }
   if (el.dataset.qback) quickBack();
   if (el.dataset.export) $("#export").click();
   if (el.id === "autoplay") { Q.autoplay = el.checked; try { localStorage.setItem("wildward-autoplay", el.checked ? "1" : "0"); } catch (e) { /* per visit only */ } }
@@ -1054,6 +1098,7 @@ function showExported(r) {
     <table class="sum" style="margin:18px 0">
       ${r.report ? row("report.html", t("The survey on one page")) : ""}
       ${r.activity ? row("activity.csv", t("Passes per site, night and species, with recording hours")) : ""}
+      ${r.counts ? row("night_counts.csv", t("Nights counted from random answers, with a range")) : ""}
       ${r.csv ? row("passes.csv", t("Every bat pass")) : ""}
       ${r.calls ? row("calls.csv", t("Every measured call")) : ""}
       ${r.occurrences ? row("occurrences.csv", t("{0} identified passes in Darwin Core, for GBIF", r.n_occurrences ?? 0)) : ""}
