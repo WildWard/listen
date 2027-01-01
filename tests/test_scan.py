@@ -487,6 +487,8 @@ def test_not_a_bat_is_understood_in_every_language():
     line = next(l for l in text.splitlines() if l.startswith('  "Not a bat":'))
     said = re.findall(r': "([^"]+)"', line); assert len(said) == 5, line
     assert {names.clean(w) for w in said + ["Nem denevér", "not a bat"]} == {names.NOT_A_BAT}
+    import unicodedata
+    assert {names.clean(unicodedata.normalize("NFD", w)) for w in said} == {names.NOT_A_BAT}   # accents typed as letters of their own
 
 
 def test_a_label_for_a_whole_group_is_no_answer():

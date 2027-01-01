@@ -1,5 +1,6 @@
 """Labels that are not a species or genus, and how to recognise them."""
 import re
+import unicodedata
 from pathlib import Path
 
 UNKNOWN = "Unknown (not in library)"
@@ -14,7 +15,7 @@ _BAT_GENERA = {line.split()[0] for line in (Path(__file__).parent / "bat_genera.
 
 def clean(label: str | None) -> str | None:
     """A typed label, tidied. Words for noise all become the one 'Not a bat' label."""
-    label = " ".join((label or "").split()) or None
+    label = unicodedata.normalize("NFC", " ".join((label or "").split())) or None   # some keyboards send an accent as a letter of its own
     if label and label.lower() in _NOISE_WORDS:
         return NOT_A_BAT
     m = re.fullmatch(r"([A-Z][a-z]+) (?:sp|spp|spec)\.?", label or "")   # "Myotis sp." is the genus Myotis

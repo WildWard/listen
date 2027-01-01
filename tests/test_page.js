@@ -302,7 +302,9 @@ const TESTS = {
 
   async enter_does_what_stands_on_the_screen({ page, disk }) {
     const id = page.pass;
-    page.key("x"); page.key("ArrowLeft"); await page.idle(); assert(page.pass === id && !page.offered);   // back on a labelled pass: Enter keeps the label
+    await ask({ slow: .3 }); page.key("x"); await page.until(() => page.running); page.key("ArrowLeft");   // back while Listen is still learning: its old suggestion must not stand there for Enter
+    assert(page.pass === id && page.running && !page.offered && !page.$(".alt") && /Already labelled/.test(page.text), page.text); page.key("Enter"); await page.idle(); await ask({}); assert.strictEqual(disk()[id], "Not a bat");
+    page.key("ArrowLeft"); assert(page.pass === id && !page.offered);   // back on a labelled pass: Enter keeps the label
     page.key("Enter"); await page.idle(); assert(page.pass !== id && disk()[id] === "Not a bat");
     const now = page.pass, before = disk();   // a pass without a clear call: only guesses, so Enter asks for a name
     page.run(`Object.assign(survey.passes[${now}], { suggestion: null, confidence: null, genus: null, measures: {}, top: [["Rhinolophus affinis", .5], ["Not a bat", .3]] }); render()`);

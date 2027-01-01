@@ -588,7 +588,7 @@ function renderQuick() {
   const m = p.measures || {}, fc = m.f_char_khz ?? p.peak_khz, left = Q.order.length - Q.pos;
   // An answer that counts must not be Listen's: nothing on the screen says what it thinks of this pass, and the names to choose from are the ones used most.
   const quiet = !!counted(), blind = quiet && !answered(p), lab = blind ? null : p.label;
-  const pr = quiet ? null : primary(p), alts = quiet ? usual() : (p.top || []).filter(a => !pr || a[0] !== pr.label).slice(0, 3);
+  const pr = quiet || p.label ? null : primary(p), alts = quiet ? usual() : p.label ? [] : (p.top || []).filter(a => !pr || a[0] !== pr.label).slice(0, 3);
   const known = (survey.known_species || []).length;
   const bands = nearBands(fc);
   const tm = (p.time || {}).iso ? p.time.iso.slice(11, 16) : null;
