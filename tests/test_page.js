@@ -369,7 +369,7 @@ const TESTS = {
     page.run(hints + `Object.assign(survey.passes[7], { suggestion: "Not a bat", confidence: .9, misfit: null, top: [["Not a bat", .9], ["Rhinolophus affinis", .06], ["Myotis muricola", .04]] });
       Object.assign(survey.passes[2], { suggestion: "Rhinolophus affinis", confidence: .9, misfit: { low: 1, high: 2, f_khz: 3 }, top: [["Rhinolophus affinis", .9], ["Myotis muricola", .06], ["Kerivoula papillosa", .04]] });
       startCount(countKey(survey.counts[0]))`);
-    const silent = () => !page.offered && !/Listen suggests|typical of|Unusual frequency|Frequency check|Group \d|matched|%/.test(page.text) && !page.$(".near");   // also the ruler lights up no species
+    const silent = () => !page.offered && !/Listen suggests|typical of|Unusual frequency|Frequency check|Group \d|matched|%/.test(page.text) && !page.$(".band");   // and no ruler with the species near this pitch
     const names = () => page.doc.querySelectorAll(".alt").map(b => b.dataset.qlabel), open = disk().filter(l => !l).length;
     for (const id of [7, 2]) {   // what Listen takes for a bat and what it takes for noise look the same
       assert(page.pass === id && silent() && /What is it\?/.test(page.text), page.text);
@@ -414,6 +414,10 @@ const TESTS = {
     page.click(page.$('[data-view="done"]')); for (const b of page.doc.querySelectorAll("[data-noise]")) if (page.run(`survey.clusters.find(c => c.id === ${b.dataset.noise}).passes`).includes(first)) { page.click(b); break; }
     await page.idle(); const all = disk(), seen = disk("looked"), changed = all.findIndex((l, i) => l !== before[i]);   // the same label once more for the whole group: what was an answer stays one
     assert(all[first] === "Not a bat" && seen[first] === true && changed >= 0 && !seen[changed], JSON.stringify([all, seen]));
+    const box = page.doc.querySelectorAll(".cluster").find(x => x.querySelector(`[data-pick="${changed}"]`));   // one single pass put right there is an answer
+    for (const b of box.querySelectorAll("[data-pick]")) if (+b.dataset.pick !== changed && b.checked) page.click(b);
+    page.click(page.doc.querySelectorAll(".cluster").find(x => x.querySelector(`[data-pick="${changed}"]`)).querySelector("[data-unknown]")); await page.idle();
+    assert(/^Unknown/.test(disk()[changed]) && disk("looked")[changed] === true && disk("looked")[first] === true, JSON.stringify([disk(), disk("looked")]));
   },
 
   async every_button_can_be_reached_with_tab({ page }) {
@@ -768,7 +772,7 @@ const TESTS = {
       const { folder } = await ask({ open: name, night: /real_night/.test(name), extra: name.startsWith("files_") ? ["a.mp3", "b.wav"] : [] });
       page = await Page.open(`http://127.0.0.1:${port}`);
       const disk = (what = "label", tries = 99) => {   // the labels as they are saved; for an instant, while the server swaps the file, there is none
-        try { return JSON.parse(fs.readFileSync(path.join(folder, ".wildward", "survey.json"), "utf8")).passes.map(p => p[what]); } catch (e) { if (!tries) throw e; return disk(what, tries - 1); }
+        try { return JSON.parse(fs.readFileSync(path.join(folder, ".wildward", "survey.json"), "utf8")).passes.map(p => what === "looked" ? !!p[what] : p[what]); } catch (e) { if (!tries) throw e; return disk(what, tries - 1); }
       };
       await test({ page, folder, disk }); await page.idle();
       if (stumbled) throw stumbled;

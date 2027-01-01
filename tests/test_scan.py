@@ -510,6 +510,13 @@ def test_a_new_scan_knows_which_passes_somebody_looked_at():
     s.label([0], "Myotis muricola", looked=[True]); s.label([1], "Myotis muricola")
     s = scan(d, again=True)
     assert [(p["label"], p["looked"]) for p in s.passes] == [("Myotis muricola", True), ("Myotis muricola", False)], s.passes
+    s = engine.Survey(d)
+    assert [p["looked"] for p in s.passes] == [True, False]
+    state = json.loads(s.state_path.read_text(encoding="utf8"))   # a version before 0.7.0 gives the whole group another name and leaves the mark it does not know
+    for p in state["passes"]:
+        p["label"] = "Hipposideros larvatus"
+    s.state_path.write_text(json.dumps(state), encoding="utf8")
+    assert [(p["label"], p["looked"]) for p in engine.Survey(d).passes] == [("Hipposideros larvatus", False)] * 2
 
 
 def test_a_recording_that_is_there_twice_is_drawn_twice():

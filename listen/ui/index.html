@@ -593,7 +593,7 @@ function renderQuick() {
   const quiet = !!counted(), blind = quiet && !answered(p), lab = blind ? null : p.label;
   const pr = quiet || p.label ? null : primary(p), alts = quiet ? usual() : p.label ? [] : (p.top || []).filter(a => !pr || a[0] !== pr.label).slice(0, 3);
   const known = (survey.known_species || []).length;
-  const bands = nearBands(fc);
+  const bands = quiet ? [] : nearBands(fc);   // picked for this very pass, and the lit one is mostly Listen's suggestion
   const tm = (p.time || {}).iso ? p.time.iso.slice(11, 16) : null;
   const dur = Math.max(0.05, Math.min(CLIP_S, p.end - p.start)), long = p.end - p.start > CLIP_S + 0.3;
   $("#main").innerHTML = `<div class="qr">
@@ -613,7 +613,7 @@ function renderQuick() {
           ${fc ? `<div class="fc" style="top:${khzTop(fc)}%"><span>${(+fc).toFixed(1)} kHz</span></div>` : ""}
           ${[0, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].filter((s, i) => s <= dur - 0.05 && (dur > 1 ? i % 2 === 0 : true)).map(s => `<span class="time" style="left:${100 * s / dur}%">${s} s</span>`).join("")}
         </div>
-        <div class="rail" aria-label="${t("Known species near this frequency")}">${bands.length ? `<span class="cap">${t("Known bands")}</span>` : ""}${bands.map(b => ({ ...b, near: b.near && !quiet })).map(b => `<i class="tick ${b.near ? "near" : ""}" style="top:${khzTop(b.khz)}%"></i><div class="band ${b.near ? "near" : ""}" data-top="${khzTop(b.khz)}" style="top:${khzTop(b.khz)}%"><em>${esc(abbr(b.sp))}</em><small>${b.khz.toFixed(0)}</small></div>`).join("")}</div>
+        <div class="rail" aria-label="${t("Known species near this frequency")}">${bands.length ? `<span class="cap">${t("Known bands")}</span>` : ""}${bands.map(b => `<i class="tick ${b.near ? "near" : ""}" style="top:${khzTop(b.khz)}%"></i><div class="band ${b.near ? "near" : ""}" data-top="${khzTop(b.khz)}" style="top:${khzTop(b.khz)}%"><em>${esc(abbr(b.sp))}</em><small>${b.khz.toFixed(0)}</small></div>`).join("")}</div>
       </div>
       <div class="flags">
       ${countLine()}
@@ -1096,8 +1096,9 @@ document.addEventListener("click", async e => {
     if (!ids.length) { toast(t("Tick at least one pass.")); return; }
     el.disabled = true; field.defaultValue = field.value;   // used: not to be kept when the group is drawn again
     remember(ids);
-    const step = undo[undo.length - 1], same = p => !!p.looked && !!label && p.label.toLowerCase() === label.toLowerCase();   // an answer that stays as it is stays an answer
-    if (!await give(ids, ids.map(() => label), ids.map(i => same(survey.passes[i])))) { el.disabled = false; return; }
+    // A label for one single ticked pass is an answer, and an answer that stays as it is stays one.
+    const step = undo[undo.length - 1], alone = c.passes.filter(i => !unpicked.has(i)).length === 1, same = p => !!p.looked && !!label && p.label.toLowerCase() === label.toLowerCase();
+    if (!await give(ids, ids.map(() => label), ids.map(i => alone || same(survey.passes[i])))) { el.disabled = false; return; }
     if (undo[undo.length - 1] === step) toast(label ? t("Labelled {0} passes as {1}.", ids.length, tr(label)) : t("Cleared {0} labels.", ids.length), 7000, { text: t("Undo"), go: undoLast });
   }
 });

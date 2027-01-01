@@ -412,6 +412,7 @@ class Survey:
         old_style = any("calls" in p for p in self.passes)   # version 0.5 kept the measured calls in here
         for p in self.passes:   # older versions kept "Noise" or "Myotis sp." as typed
             p["label"] = names.clean(p.get("label"))
+            p["looked"] = bool(p["label"]) and isinstance(p.get("looked"), str) and names.clean(p["looked"]) == p["label"]   # see save
         self.files_meta, self.files, self.lost = s.get("files_meta", {}), s.get("files", {}), s.get("lost", [])
         for m in self.files_meta.values():   # up to version 0.6.0 the maker could stand there twice
             if m.get("device"):
@@ -482,7 +483,8 @@ class Survey:
             emb, calls_file = self._data_files(self.data)
             _write(emb, lambda f: np.save(f, self.emb))
             _write(calls_file, lambda f: f.writelines((json.dumps(p.get("calls", []), separators=(",", ":")) + "\n").encode("utf8") for p in self.passes))
-        state = json.dumps({"passes": [{k: v for k, v in p.items() if k != "calls"} for p in self.passes], "skipped": self.skipped,
+        # "looked" is written as the name somebody gave when they looked: a version before 0.7.0 changes the label and leaves the mark, and then the two no longer fit
+        state = json.dumps({"passes": [{k: v for k, v in p.items() if k != "calls"} | {"looked": p["label"] if p.get("looked") else False} for p in self.passes], "skipped": self.skipped,
                             "time_expansion": self.time_expansion, "reference_path": self.reference_path, "lost": self.lost, "data": self.data,
                             "files_meta": self.files_meta, "files": self.files, "media": self.media.name, "context": self.context,
                             "second_opinion": self.second, "reference_te": self.reference_te, "measured": self.measured, "saved": time.time()},

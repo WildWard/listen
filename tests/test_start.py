@@ -277,7 +277,7 @@ for key in "NXNX":
     time.sleep(.1)
 """, d, "--port", 0)
     passes = json.loads((d / ".wildward" / "survey.json").read_text(encoding="utf8"))["passes"]
-    assert sorted((str(p["label"]), p["looked"]) for p in passes) == [("Not a bat", True)] * 2 + [("Unknown (not in library)", True)] * 2, passes
+    assert sorted((str(p["label"]), bool(p["looked"])) for p in passes) == [("Not a bat", True)] * 2 + [("Unknown (not in library)", True)] * 2, passes
     shutil.rmtree(home, ignore_errors=True)
 
 
