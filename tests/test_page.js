@@ -414,6 +414,9 @@ const TESTS = {
     page.click(page.$('[data-view="done"]')); for (const b of page.doc.querySelectorAll("[data-noise]")) if (page.run(`survey.clusters.find(c => c.id === ${b.dataset.noise}).passes`).includes(first)) { page.click(b); break; }
     await page.idle(); const all = disk(), seen = disk("looked"), changed = all.findIndex((l, i) => l !== before[i]);   // the same label once more for the whole group: what was an answer stays one
     assert(all[first] === "Not a bat" && seen[first] === true && changed >= 0 && !seen[changed], JSON.stringify([all, seen]));
+    const steps = page.run("undo.length"), again = page.doc.querySelectorAll(".cluster").find(x => x.querySelector(`[data-pick="${changed}"]`)); assert(/Undo/.test(page.message));
+    page.click(again.querySelector("[data-noise]")); await page.idle(); assert(/Labelled/.test(page.message) && !/Undo/.test(page.message) && page.run("undo.length") === steps);   // nothing changed, so there is nothing to take back
+    assert.deepStrictEqual([disk(), disk("looked")], [all, seen]);
     const box = page.doc.querySelectorAll(".cluster").find(x => x.querySelector(`[data-pick="${changed}"]`));   // one single pass put right there is an answer
     for (const b of box.querySelectorAll("[data-pick]")) if (+b.dataset.pick !== changed && b.checked) page.click(b);
     page.click(page.doc.querySelectorAll(".cluster").find(x => x.querySelector(`[data-pick="${changed}"]`)).querySelector("[data-unknown]")); await page.idle();
