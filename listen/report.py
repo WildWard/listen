@@ -72,13 +72,14 @@ def calls_table(survey: Survey) -> Path:
     return _table(survey.results / "calls.csv", rows)
 
 
-ACTIVITY_FIELDS = ["site", "night", "species", "reviewed_passes", "suggested_passes", "minutes_with_activity", "recordings", "recorded_minutes"]
+ACTIVITY_FIELDS = ["site", "night", "species", "reviewed_passes", "suggested_passes", "minutes_with_activity", "recordings", "recorded_minutes", "unchecked_not_counted"]
 
 
 def activity_rows(survey: Survey) -> list[dict]:
     """Passes per site, night and species, next to how much was recorded: what a survey report needs. A night with
-    recordings and no bats gets a row too. Passes marked as not a bat are left out."""
-    effort, seen = {}, {}
+    recordings and no bats gets a row too. Passes marked as not a bat are left out. Those that only Listen takes for it are left
+    out as well, but every row of that night says how many they are: some of them are bats."""
+    effort, seen, unchecked = {}, {}, Counter()
     for rel, info in survey.files.items():
         if info.get("start"):
             start = (datetime.fromisoformat(info["start"]) + timedelta(hours=survey.hours_for(rel))).isoformat()   # the same clock as the passes
@@ -87,15 +88,19 @@ def activity_rows(survey: Survey) -> list[dict]:
             e[0], e[1] = e[0] + 1, e[1] + (info.get("seconds") or 0) / 60
     for p in survey.bat_passes():
         iso = (p.get("time") or {}).get("iso")
-        if not iso or names.is_noise(p["suggestion"]) and not p["label"]:
+        if not iso:
             continue
-        r = seen.setdefault((survey.site_of(p["file"]) or "", which_night(iso, p["time"].get("source"))), {}).setdefault(shown_species(p) or "not identified", [0, 0, set()])
+        key = (survey.site_of(p["file"]) or "", which_night(iso, p["time"].get("source")))
+        if names.is_noise(p["suggestion"]) and not p["label"]:
+            unchecked[key] += 1
+            continue
+        r = seen.setdefault(key, {}).setdefault(shown_species(p) or "not identified", [0, 0, set()])
         r[0 if p["label"] else 1] += 1
         r[2].add(iso[:16])
     rows = []
-    for site, night in sorted(set(effort) | set(seen)):
+    for site, night in sorted(set(effort) | set(seen) | set(unchecked)):
         n, minutes = effort.get((site, night), ("", ""))
-        more = {"recordings": n, "recorded_minutes": round(minutes, 1) if n else ""}
+        more = {"recordings": n, "recorded_minutes": round(minutes, 1) if n else "", "unchecked_not_counted": unchecked[site, night]}
         for sp, (lab, sug, mins) in sorted(seen.get((site, night), {}).items()) or [("", (0, 0, ()))]:
             rows.append({"site": site, "night": night, "species": sp, "reviewed_passes": lab, "suggested_passes": sug,
                          "minutes_with_activity": len(mins)} | more)
@@ -167,7 +172,7 @@ def page(survey: Survey) -> Path:
     if act:
         cells = "".join("<tr>" + "".join(f"<td>{html.escape(str(r[k]))}</td>" for k in ACTIVITY_FIELDS) + "</tr>" for r in act[:400])
         head = "".join(f"<th>{k.replace('_', ' ').capitalize()}</th>" for k in ACTIVITY_FIELDS)
-        activity = (f"<h2>Activity per site and night</h2><p class='note'>A night runs from noon to noon. The whole table is in activity.csv"
+        activity = (f"<h2>Activity per site and night</h2><p class='note'>A night runs from noon to noon. Unchecked not counted: passes of that site and night that Listen takes for not a bat and nobody has checked. Some can be bats. Every row of the same site and night carries the same number. The whole table is in activity.csv"
                     + (f", the first 400 of {len(act)} rows are shown here" if len(act) > 400 else "") + f".</p><table><tr>{head}</tr>{cells}</table>")
     skipped = ("<h2>Files that were not read</h2><ul>" + "".join(f"<li>{html.escape(k['file'])}: {html.escape(k['reason'])}</li>" for k in survey.skipped[:300])
                + (f"<li>and {len(survey.skipped) - 300} more</li>" if len(survey.skipped) > 300 else "") + "</ul>") if survey.skipped else ""

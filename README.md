@@ -34,7 +34,7 @@ Point it at a folder of recordings. It finds the bat passes, measures every call
 
 **Take away**, all in a folder called `WildWard results` next to your recordings
 - `report.html`: the survey on one page.
-- `activity.csv`: passes per site, night and species, next to the minutes recorded, including nights without bats. Passes marked "not a bat" are left out, and so are those that only Listen takes for it, even if nobody has checked them. `passes.csv` has them all.
+- `activity.csv`: passes per site, night and species, next to the minutes recorded, including nights without bats. Passes you marked "not a bat" are left out, and so are those that only Listen takes for it. The last column says how many of these nobody has checked. Look through them before you call a night empty: on our test evenings from Sumatra roughly one in ten bat passes was among them after 100 answers, and more after fewer. In `passes.csv` they are the rows with species "Not a bat" and reviewed "no".
 - `passes.csv` and `calls.csv`: every pass, and the first 60 measured calls of each.
 - `occurrences.csv`: Darwin Core, the format GBIF uses. Only passes a person has identified. Check it before you publish it.
 - In Excel, open the tables with *Data, From Text/CSV*: delimiter comma, and a region with a decimal point, such as English (United States). On computers with a decimal comma, a double-click puts everything into one column. Every export writes the files anew, so save your own changes under another name.
@@ -62,6 +62,8 @@ python -m venv .venv
 .venv/Scripts/python -m pip install -r requirements.txt
 .venv/Scripts/python run.py
 ```
+
+On Mac and Linux it is `.venv/bin/python` instead of `.venv/Scripts/python`.
 
 `python -m listen.selftest` checks the installation, `python run.py --help` lists the options, `python tests/test_scan.py` runs the main tests.
 

@@ -326,6 +326,23 @@ def test_activity_table_has_effort_and_empty_nights():
     assert rows == [("Site A", "2026-10-24", "Myotis muricola", 2, 2), ("Site A", "2026-10-25", "", 0, 1), ("Site B", "2026-10-24", "Myotis muricola", 1, 1)], rows
 
 
+def test_activity_table_says_what_it_leaves_out():
+    """A night on which only Listen said "not a bat", and nobody looked, must not read like a night without bats."""
+    d = folder(("A/20261024_213000.wav", dict(bats=[(.5, 50), (1.9, 90)])), ("A/20261025_213000.wav", dict(bats=[(.5, 50), (1.9, 90)])),
+               ("A/20261026_213000.wav", dict(bats=[])))
+    s = scan(d)
+    first, second = ([p for p in s.passes if day in p["file"]] for day in ("1024", "1025"))
+    assert len(first) == len(second) == 2
+    for p in (first[0], *second):
+        p["suggestion"] = names.NOT_A_BAT
+    first[1]["suggestion"] = "Myotis muricola"
+    rows = lambda: [(r["night"], r["species"], r["suggested_passes"], r["unchecked_not_counted"]) for r in report.activity_rows(s)]
+    assert rows() == [("2026-10-24", "Myotis muricola", 1, 1), ("2026-10-25", "", 0, 2), ("2026-10-26", "", 0, 0)], rows()
+    second[0]["label"], second[1]["label"] = names.NOT_A_BAT, "Myotis muricola"   # somebody has looked
+    assert rows()[1] == ("2026-10-25", "Myotis muricola", 0, 0), rows()
+    assert "unchecked_not_counted" in Path(report.export(s)["activity"]).read_text(encoding="utf-8-sig").splitlines()[0]
+
+
 def test_dates_clock_and_open_tables():
     d = folder(("nodate.wav", dict(bats=[(.5, 50)])))
     s = scan(d); s.label([0], "Myotis muricola")
