@@ -15,6 +15,7 @@
 - The first line of `report.html` says "passes that are or may be bats", because it adds up labels and Listen's own guesses.
 
 **Put right**
+- If you went back to a pass right after naming it, while Listen was still learning, its old suggestion stood there again, and Enter put that in place of your answer. Now your answer stands.
 - "Not a bat", typed in Indonesian, Malay, Vietnamese, Thai or Filipino, is understood. Until now it was taken for the name of a species and counted as a bat.
 - A double click on an answer no longer answers the next pass too.
 - In a narrow window the page no longer sticks out to the right.
