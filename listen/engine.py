@@ -1128,6 +1128,14 @@ class Survey:
         new = []
         for p, pr in zip(todo, proba):
             n, k = dict(nothing), int(pr.argmax())
+            # when the species is uncertain but the genus isn't, say the genus: at new sites this was
+            # right 94% of the time vs 80% for confident species calls (batlab accuracy_eval)
+            gp = np.array([pr[genus_of == g].sum() for g in genera])
+            g = int(gp.argmax())
+            g_conf = calibrated(float(gp[g]), "genus")
+            sure_genus = g_conf >= SURE and names.is_taxon(str(genera[g]))
+            if sure_genus and names.is_noise(str(clf.classes_[k])):   # its species shared the votes, so each of them alone had fewer than "not a bat"
+                k = int(np.where(genus_of == genera[g], pr, -1).argmax())
             n["misfit"] = self.frequency_mismatch(p, str(clf.classes_[k]), bands)
             n["suggestion"], n["confidence"] = str(clf.classes_[k]), round(calibrated(float(pr[k]), "species"), 3)
             # runners-up for one-key review: the right answer is often second when the top guess is wrong. The third place is kept
@@ -1142,12 +1150,7 @@ class Survey:
             if names.is_taxon(n["suggestion"]) and ((p.get("measures") or {}).get("f_char_khz") is None or (p.get("sound") or {}).get("type") == "unclear"):
                 new.append(nothing | {"top": n["top"]})
                 continue
-            # when the species is uncertain but the genus isn't, say the genus: at new sites this was
-            # right 94% of the time vs 80% for confident species calls (batlab accuracy_eval)
-            gp = np.array([pr[genus_of == g].sum() for g in genera])
-            g = int(gp.argmax())
-            g_conf = calibrated(float(gp[g]), "genus")
-            if n["confidence"] < SURE and g_conf >= SURE and names.is_taxon(str(genera[g])):
+            if n["confidence"] < SURE and sure_genus:
                 n["genus"], n["genus_confidence"] = str(genera[g]), round(g_conf, 3)
             sp = n["suggestion"]
             if expected is not None and len(sp.split()) == 2 and names.is_taxon(sp) and sp not in expected:

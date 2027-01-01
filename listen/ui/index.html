@@ -945,11 +945,18 @@ async function saveContext(site) {
   toast(t("Recording conditions saved."));
 }
 
+// what activity.csv leaves out only because Listen says so: nobody has looked
+const unchecked = () => survey.passes.filter(p => !p.label && p.suggestion === NOT_A_BAT);
+function uncheckedHtml() {
+  const n = unchecked().length;
+  return n ? `<p class="unusual" role="note" style="margin:0 0 18px">${t("Left out of activity.csv because Listen takes them for \"not a bat\", and nobody has checked them: {0}. Some can be bats.", n.toLocaleString())} <button class="more" data-unchecked="1">${t("Look through them")}</button></p>` : "";
+}
+
 function seasonHtml() {
   const sites = survey.sites || [], nights = survey.nights || [];
   let out = survey.skipped.length ? `<section class="panel"><h2>${t("Files that were not read")}</h2><div style="overflow:auto;max-height:260px"><table class="sum">
     ${survey.skipped.slice(0, 500).map(k => `<tr><td>${esc(k.file)}</td><td>${esc(tr(k.reason))}</td></tr>`).join("")}</table></div></section>` : "";
-  out += conditionsHtml(sites);
+  out += uncheckedHtml() + conditionsHtml(sites);
   const located = sites.filter(s => s.lat != null);
   if (located.length) {
     // offline "map": detector positions scaled to their bounding box, north up
@@ -999,6 +1006,10 @@ function seasonHtml() {
 document.addEventListener("click", async e => {
   const el = e.target.closest("button, img, input") || e.target;
   if (el.dataset.view) { view = el.dataset.view; if (view === "quick") { Q.order = null; Q.back = false; } render(); window.scrollTo(0, 0); }
+  if (el.dataset.unchecked) {   // Quick review of these only, night by night
+    Q.order = unchecked().sort((a, b) => a.file < b.file ? -1 : a.file > b.file ? 1 : a.start - b.start).map(p => p.id);
+    Q.pos = 0; Q.back = false; view = "quick"; render(); window.scrollTo(0, 0);
+  }
   if (el.dataset.browse) {
     const folder = await window.pywebview.api.pick_folder();
     if (folder) $("#" + el.dataset.browse).value = folder;
@@ -1037,6 +1048,7 @@ function showExported(r) {
   noSound(); $("#main").innerHTML = `<section class="start"><h2>${t("Exported")}</h2>
     ${(r.problems || []).map(p => `<p class="unusual" role="alert">${esc(tr(p))}</p>`).join("")}
     ${onUtc() ? `<p class="unusual" role="alert">${onUtc()} <button class="more" data-view="season">${t("Sites & nights")}</button></p>` : ""}
+    ${uncheckedHtml()}
     <p class="hint">${t("Everything is in the folder {0}, next to your recordings.", `<b>${esc(r.folder)}</b>`)} ${t("The files are written anew with every export. Save your own changes under another name.")}</p>
     ${(r.left_out || []).length ? `<p class="hint">${t("Not in occurrences.csv, because Listen does not know them as scientific names of bats: {0}", r.left_out.map(esc).join(", "))}</p>` : ""}
     <table class="sum" style="margin:18px 0">

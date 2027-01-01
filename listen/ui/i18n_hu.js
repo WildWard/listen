@@ -2,6 +2,8 @@
 // Első változat, a szakszavak Görföl Tamás levelének szóhasználatát követik (referencia hangok, határozás,
 // nyílt / zárt tér). Javításokat szívesen fogadunk: wildward.org@gmail.com
 EXTRA.hu = {
+  "Left out of activity.csv because Listen takes them for \"not a bat\", and nobody has checked them: {0}. Some can be bats.": "Kimaradt az activity.csv-ből, mert a Listen szerint „nem denevér”, és még senki sem ellenőrizte: {0}. Köztük denevér is lehet.",
+  "Look through them": "Végignézem őket",
   "Not in occurrences.csv, because Listen does not know them as scientific names of bats: {0}": "Nincs az occurrences.csv-ben, mert a Listen nem ismeri denevér tudományos neveként: {0}",
   "{0} older copies were removed, because their recordings no longer have a name.": "{0} régebbi másolat törölve, mert a felvételüknek már nincs neve.",
   "No clear call": "Nincs tiszta hívás",

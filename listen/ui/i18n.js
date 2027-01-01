@@ -5,6 +5,10 @@ const LANGS = { en: "English", id: "Bahasa Indonesia", ms: "Bahasa Melayu", vi: 
 const EXTRA = {};
 
 const I18N = {
+  // ---- new after 0.6.1 ----
+  "Left out of activity.csv because Listen takes them for \"not a bat\", and nobody has checked them: {0}. Some can be bats.": { id: "Tidak masuk activity.csv karena Listen menganggapnya \"bukan kelelawar\", dan belum ada yang memeriksanya: {0}. Sebagian bisa saja kelelawar.", ms: "Tidak dimasukkan ke dalam activity.csv kerana Listen menganggapnya \"bukan kelawar\", dan belum disemak oleh sesiapa: {0}. Sebahagiannya mungkin kelawar.", vi: "Không có trong activity.csv vì Listen cho là \"không phải dơi\" và chưa ai kiểm tra: {0}. Một số có thể là dơi.", th: "ไม่รวมใน activity.csv เพราะ Listen เห็นว่า \"ไม่ใช่ค้างคาว\" และยังไม่มีใครตรวจ: {0} บางส่วนอาจเป็นค้างคาว", fil: "Hindi isinama sa activity.csv dahil sa tingin ng Listen ay \"hindi paniki\" ang mga ito, at wala pang sumusuri: {0}. Maaaring paniki ang ilan." },
+  "Look through them": { id: "Periksa satu per satu", ms: "Semak satu per satu", vi: "Xem từng lượt", th: "ตรวจดูทีละรายการ", fil: "Suriin ang mga ito" },
+
   // ---- new in 0.6 ----
   "Not a bat": { id: "Bukan kelelawar", ms: "Bukan kelawar", vi: "Không phải dơi", th: "ไม่ใช่ค้างคาว", fil: "Hindi paniki" },
   "Insects, rain or electronic noise. It is left out of all counts, and Listen learns to recognise it.": { id: "Serangga, hujan, atau derau elektronik. Tidak ikut dihitung, dan Listen belajar mengenalinya.", ms: "Serangga, hujan atau bunyi elektronik. Tidak dikira, dan Listen belajar mengecamnya.", vi: "Côn trùng, mưa hoặc nhiễu điện tử. Không được tính, và Listen sẽ học cách nhận ra.", th: "แมลง ฝน หรือสัญญาณรบกวน จะไม่ถูกนับ และ Listen จะเรียนรู้ที่จะจำแนก", fil: "Insekto, ulan o ingay ng kuryente. Hindi ito binibilang, at natututo si Listen na kilalanin ito." },

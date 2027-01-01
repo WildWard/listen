@@ -343,6 +343,22 @@ def test_activity_table_says_what_it_leaves_out():
     assert "unchecked_not_counted" in Path(report.export(s)["activity"]).read_text(encoding="utf-8-sig").splitlines()[0]
 
 
+def test_a_sure_genus_is_a_bat():
+    """Four Myotis share the votes and "Not a bat" has the most of any single answer. Then the tables must not say Myotis here and not a bat there."""
+    s, rng = engine.Survey(folder()), np.random.default_rng(1)
+    kinds = [names.NOT_A_BAT] + ["Myotis " + x for x in ("muricola", "horsfieldii", "siligorensis", "ater")]
+    m = {"f_char_khz": 50., "f_start_khz": 60., "f_end_khz": 45., "duration_ms": 5., "bandwidth_khz": 15., "slope_khz_ms": 3., "shape": "FM", "n_calls": 5}
+    s.passes = [{"id": i, "file": "a.wav", "label": kinds[i % 5] if i < 30 else None, "suggestion": None, "confidence": None, "measures": dict(m), "sound": {"type": "FM"}} for i in range(60)]
+    s.emb = rng.normal(0, .2, (60, 1536)).astype(np.float32)
+    for i in range(60):
+        for j in ([i % 5] if i < 30 else range(5)):
+            s.emb[i, j * 40:j * 40 + 40] += 1 if i < 30 else .67 if j == 0 else .6
+    s.suggest()
+    open_ = [p for p in s.passes if not p["label"]]
+    assert any(p["top"][0][0] == names.NOT_A_BAT and p["genus"] == "Myotis" for p in open_), "the case does not come up, make it again"
+    assert not [p for p in open_ if names.is_noise(p["suggestion"]) and p["genus"]]
+
+
 def test_dates_clock_and_open_tables():
     d = folder(("nodate.wav", dict(bats=[(.5, 50)])))
     s = scan(d); s.label([0], "Myotis muricola")

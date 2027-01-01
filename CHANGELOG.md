@@ -2,6 +2,8 @@
 
 ## Not released yet
 - `activity.csv` has a new last column, `unchecked_not_counted`: how many passes of that site and night are left out only because Listen takes them for "not a bat", and nobody has looked. Every row of the same site and night carries the same number, so count it only once for each. Until now a night like that could read like a night without bats.
+- A button to go through exactly these passes, in the order they were recorded: under *Sites & nights* and after every export.
+- A pass whose genus Listen is sure of is no longer taken for "not a bat" because the species of that genus share the votes. Rare: it did not happen once in our test recordings.
 - Runs on Linux computers with an Arm chip. Tested on GitHub's Arm server, not on a Raspberry Pi yet. There is no installer for Linux, see *Python users* in the read me.
 
 ## 0.6.1 (31 December 2026)

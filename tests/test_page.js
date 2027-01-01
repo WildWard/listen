@@ -323,6 +323,19 @@ const TESTS = {
     assert.deepStrictEqual(shown(), disk());
   },
 
+  async what_the_table_leaves_out_is_one_click_away({ page, disk }) {
+    page.click(page.$('[data-view="season"]')); page.run('survey.passes.forEach(p => { if (!p.label) p.suggestion = "Myotis muricola"; }); render()'); assert(!page.$("[data-unchecked]"));
+    page.run('[9, 3, 6].forEach(i => { survey.passes[i].suggestion = "Not a bat"; }); survey.passes[0].suggestion = "Not a bat"; render()');   // pass 0 has a label: somebody has looked
+    assert(/nobody has checked them: 3\. Some can be bats/.test(page.text), page.text);
+    page.click("Look through them");
+    const files = page.run("Q.order.map(i => survey.passes[i].file)"); assert.deepStrictEqual([...files], [...files].sort()); assert.strictEqual(files.length, 3);
+    const ids = [...page.run("Q.order")]; assert.deepStrictEqual([...ids].sort(), [3, 6, 9]); assert(page.pass === ids[0] && page.offered === "Not a bat");
+    page.key("Enter"); await page.idle(); assert(page.pass === ids[1] && disk()[ids[0]] === "Not a bat");
+    page.key("/"); page.type("Kerivoula papillosa"); page.key("Enter"); await page.idle(); assert(page.pass === ids[2] && disk()[ids[1]] === "Kerivoula papillosa");
+    page.key("s"); assert(page.pass === null && /passes still have no label/.test(page.text)); page.click("Go through them again"); assert(page.run("Q.order.length") > 3);
+    page.run('survey.passes[5].label = null; survey.passes[5].suggestion = "Not a bat"'); page.click("Export"); await page.idle(); page.click("Look through them"); assert(page.pass !== null && page.run("view") === "quick");
+  },
+
   async every_button_can_be_reached_with_tab({ page }) {
     const reached = new Set();
     for (let n = 0; n < 60; n++) { page.key("Tab"); reached.add(page.focus); }
