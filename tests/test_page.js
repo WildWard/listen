@@ -365,11 +365,11 @@ const TESTS = {
   async a_count_is_the_answer_of_the_user_and_not_of_listen({ page, disk }) {
     const c = { site: "", night: "2026-10-24", passes: 400, answered: 0, next: [7, 2, 9], all: null, kinds: {}, more: null };
     const hints = `for (const i of [7, 2]) Object.assign(survey.passes[i], { sound: { type: "x", hint: "typical of horseshoe bats (Rhinolophus)" }, unusual: { f_khz: 50, gap: .3, nearest: "Myotis ater", nearest_khz: 40 } });
-      survey.self_check = { n: 12, right: 10, genus_right: 11, n_sure: 6, right_sure: 6 }; survey.counts = [${JSON.stringify(c)}];`;
+      survey.self_check = { n: 12, right: 10, genus_right: 11, n_sure: 6, right_sure: 6 }; survey.counts = [${JSON.stringify(c)}]; survey.bands = [["Hipposideros larvatus", 70], ["Myotis muricola", 85]];`;
     page.run(hints + `Object.assign(survey.passes[7], { suggestion: "Not a bat", confidence: .9, misfit: null, top: [["Not a bat", .9], ["Rhinolophus affinis", .06], ["Myotis muricola", .04]] });
       Object.assign(survey.passes[2], { suggestion: "Rhinolophus affinis", confidence: .9, misfit: { low: 1, high: 2, f_khz: 3 }, top: [["Rhinolophus affinis", .9], ["Myotis muricola", .06], ["Kerivoula papillosa", .04]] });
       startCount(countKey(survey.counts[0]))`);
-    const silent = () => !page.offered && !/Listen suggests|typical of|Unusual frequency|Frequency check|Group \d|matched|%/.test(page.text);
+    const silent = () => !page.offered && !/Listen suggests|typical of|Unusual frequency|Frequency check|Group \d|matched|%/.test(page.text) && !page.$(".near");   // also the ruler lights up no species
     const names = () => page.doc.querySelectorAll(".alt").map(b => b.dataset.qlabel), open = disk().filter(l => !l).length;
     for (const id of [7, 2]) {   // what Listen takes for a bat and what it takes for noise look the same
       assert(page.pass === id && silent() && /What is it\?/.test(page.text), page.text);
@@ -380,6 +380,7 @@ const TESTS = {
     assert(page.pass === 9); page.key("s"); assert(page.pass === 7); page.key("n"); await page.idle(); assert.strictEqual(disk()[7], "Unknown (not in library)");
     page.run(hints); page.key("ArrowLeft"); assert(page.pass === 7 && /Already labelled/.test(page.text) && silent(), page.text);   // nor afterwards, as long as the count goes on
     page.click(page.$('[data-view="quick"]')); assert(page.offered);   // outside the count Listen says again what it thinks
+    page.run(hints + "Q.order = [2]; Q.pos = 0; render()"); assert(page.pass === 2 && page.$(".band.near") && /typical of/.test(page.text));
   },
 
   async a_real_night_is_counted_to_its_end({ page, disk }) {   // with the counts of the server, and everything that can come in between

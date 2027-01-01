@@ -613,7 +613,7 @@ function renderQuick() {
           ${fc ? `<div class="fc" style="top:${khzTop(fc)}%"><span>${(+fc).toFixed(1)} kHz</span></div>` : ""}
           ${[0, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].filter((s, i) => s <= dur - 0.05 && (dur > 1 ? i % 2 === 0 : true)).map(s => `<span class="time" style="left:${100 * s / dur}%">${s} s</span>`).join("")}
         </div>
-        <div class="rail" aria-label="${t("Known species near this frequency")}">${bands.length ? `<span class="cap">${t("Known bands")}</span>` : ""}${bands.map(b => `<i class="tick ${b.near ? "near" : ""}" style="top:${khzTop(b.khz)}%"></i><div class="band ${b.near ? "near" : ""}" data-top="${khzTop(b.khz)}" style="top:${khzTop(b.khz)}%"><em>${esc(abbr(b.sp))}</em><small>${b.khz.toFixed(0)}</small></div>`).join("")}</div>
+        <div class="rail" aria-label="${t("Known species near this frequency")}">${bands.length ? `<span class="cap">${t("Known bands")}</span>` : ""}${bands.map(b => ({ ...b, near: b.near && !quiet })).map(b => `<i class="tick ${b.near ? "near" : ""}" style="top:${khzTop(b.khz)}%"></i><div class="band ${b.near ? "near" : ""}" data-top="${khzTop(b.khz)}" style="top:${khzTop(b.khz)}%"><em>${esc(abbr(b.sp))}</em><small>${b.khz.toFixed(0)}</small></div>`).join("")}</div>
       </div>
       <div class="flags">
       ${countLine()}
