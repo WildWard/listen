@@ -14,7 +14,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import guano, report
+from . import __version__, guano, report
 from .engine import Survey
 
 UI = Path(__file__).parent / "ui" / "index.html"
@@ -296,7 +296,7 @@ def make_handler(app: App):
 
         def _get(self):
             if self.path in ("/", "/index.html"):
-                return self._send(UI.read_bytes(), "text/html; charset=utf-8")
+                return self._send(UI.read_bytes().replace(b"{{version}}", __version__.encode()), "text/html; charset=utf-8")
             if re.fullmatch(r"/i18n(_[a-z]{2,3})?\.js", self.path):   # i18n.js and one file per extra language
                 f = UI.parent / self.path[1:]
                 if f.is_file():

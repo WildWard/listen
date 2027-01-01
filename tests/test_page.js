@@ -729,6 +729,11 @@ const TESTS = {
     }
   },
 
+  async the_start_page_says_which_version_it_is({ page }) {   // after an update this is how somebody sees that it worked
+    const version = fs.readFileSync(path.join(ROOT, "listen", "__init__.py"), "utf8").match(/__version__ = "(.+)"/)[1];
+    page.run("showStart()"); assert(page.text.includes("Version " + version), page.text);
+  },
+
   async every_screen_in_every_language({ page }) {
     for (const lang of page.run("Object.keys(LANGS)")) {
       page.run(`setLang("${lang}"); applyStatic()`);

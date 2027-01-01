@@ -230,6 +230,7 @@ table.sum th { font: 500 13px var(--body); color: var(--mist); }
 <script src="/i18n_hu.js"></script>
 <script src="/i18n_sea.js"></script>
 <script>
+const VERSION = "{{version}}";   // filled in by the server
 const $ = s => document.querySelector(s);
 let survey = null, view = "quick", poller = null;
 const expanded = new Set(), unpicked = new Set();
@@ -300,6 +301,7 @@ function showStart(st = {}) {
     <p class="hint" style="margin-top:6px">${t("New recordings in the folder are found by themselves. You only need this after changing how the files were recorded.")}</p>
     <p style="margin:22px 0 0"><button class="btn" id="go">${t("Scan recordings")}</button></p>
     ${st.state === "error" ? `<div class="log">${esc((st.log || []).map(tr).join("\n"))}</div>` : ""}
+    <p class="hint" style="margin:20px 0 0">${t("Version {0}", VERSION)}</p>
   </section>`;
   $("#go").onclick = async () => {
     if ($("#go").disabled) return;
@@ -999,7 +1001,7 @@ function countHtml() {
   const rows = (survey.counts || []).filter(c => c.passes >= 30);
   if (!rows.length) return "";
   return `<section class="panel"><h2>${t("Count a night")}</h2>
-    <p class="hint">${t("Answer passes drawn at random, and Listen works out how many bat passes the whole night holds, with a range. In a test with eight evenings from Sumatra it usually took 100 to 600 answers for plus and minus 20%. It counts passes and not animals. Where only few of the passes are bats, wrong answers weigh heavily.")} ${t("Labels you gave one by one count as answers. Those for a whole group do not, because nobody looked at each pass: Listen asks again.")}${rows.some(c => c.waiting) ? " " + t("In brackets: answers that wait, because a pass drawn before them has none yet.") : ""}${rows.some(c => c.night === null) ? " " + t("All nights of a site together take about as many answers as one night.") : ""}</p>
+    <p class="hint">${t("Answer passes drawn at random, and Listen works out how many bat passes the whole night holds, with a range. In a test with eight evenings from Sumatra it usually took 100 to 600 answers for plus and minus 20%. It counts passes and not animals. Where only few of the passes are bats, wrong answers weigh heavily.")} ${t("Labels you gave one by one since version 0.7.0 count as answers. Older ones and those for a whole group do not, because Listen cannot know that somebody looked at each pass: it asks again.")}${rows.some(c => c.waiting) ? " " + t("In brackets: answers that wait, because a pass drawn before them has none yet.") : ""}${rows.some(c => c.night === null) ? " " + t("All nights of a site together take about as many answers as one night.") : ""}</p>
     <div style="overflow:auto;max-height:420px"><table class="sum"><tr><th>${t("Night")}</th><th>${t("Passes")}</th><th>${t("Answered")}</th><th>${t("Bat passes")}</th><th></th></tr>
     ${rows.map(c => `<tr><td>${nightName(c)}</td><td>${c.passes}</td><td>${c.answered}${c.waiting ? ` (+${c.waiting})` : ""}</td><td>${c.all && c.answered >= 30 ? `<b>${c.all.passes}</b> (${t("{0} to {1}", c.all.from, c.all.to)})${c.all.good ? " ✓" : ""}` : "-"}</td>
       <td>${c.next.length ? `<button class="more" data-count="${esc(countKey(c))}">${c.answered ? t("Go on counting") : t("Count it")}</button>` : ""}</td></tr>`).join("")}</table></div></section>`;

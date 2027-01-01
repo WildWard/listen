@@ -7,7 +7,7 @@ from collections import Counter
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from . import count, names, whombat
+from . import __version__, count, names, whombat
 from .engine import Survey
 from .guano import ENOUGH_SPECIES
 
@@ -200,7 +200,7 @@ def page(survey: Survey) -> Path:
 h1{{margin:0 0 4px}}table{{border-collapse:collapse;width:100%;margin:16px 0}}td,th{{border-bottom:1px solid #ddd;padding:8px;text-align:left}}
 .note{{color:#56645c;font-size:13px}}</style></head><body>
 <h1>Bat survey report</h1>
-<p class="note">{html.escape(str(survey.folder))} · generated {datetime.now():%Y-%m-%d %H:%M} with WildWard Listen</p>
+<p class="note">{html.escape(str(survey.folder))} · generated {datetime.now():%Y-%m-%d %H:%M} with WildWard Listen {__version__}</p>
 <p><b>{len(survey.bat_passes()) - guessed_noise}</b> passes that are or may be bats, in <b>{files}</b> recordings. <b>{sum(reviewed.values())}</b> reviewed by a person,
 <b>{sum(suggested.values())}</b> suggested by the model and not yet reviewed, <b>{unknown}</b> unidentified.{f" Another {noise} were marked as not a bat." if noise else ""}{f" {guessed_noise} more are probably not bats and nobody has checked them yet." if guessed_noise else ""}</p>
 {cond_note}
