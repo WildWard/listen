@@ -1096,8 +1096,8 @@ document.addEventListener("click", async e => {
     if (!ids.length) { toast(t("Tick at least one pass.")); return; }
     el.disabled = true; field.defaultValue = field.value;   // used: not to be kept when the group is drawn again
     remember(ids);
-    const step = undo[undo.length - 1];
-    if (!await give(ids, ids.map(() => label), ids.map(() => false))) { el.disabled = false; return; }
+    const step = undo[undo.length - 1], same = p => !!p.looked && !!label && p.label.toLowerCase() === label.toLowerCase();   // an answer that stays as it is stays an answer
+    if (!await give(ids, ids.map(() => label), ids.map(i => same(survey.passes[i])))) { el.disabled = false; return; }
     if (undo[undo.length - 1] === step) toast(label ? t("Labelled {0} passes as {1}.", ids.length, tr(label)) : t("Cleared {0} labels.", ids.length), 7000, { text: t("Undo"), go: undoLast });
   }
 });

@@ -410,6 +410,10 @@ const TESTS = {
     page.key("x"); assert(page.pass === second); await page.idle();
     assert(disk("looked")[first] === true && !disk("looked")[second]); assert.deepStrictEqual(disk(), before);
     page.key("z", { ctrl: true }); await page.idle(); assert(disk("looked")[first] === false); assert.deepStrictEqual(disk(), before);   // Undo takes back this answer, and not the step before it
+    page.key("x"); await page.idle(); assert(disk("looked")[first] === true && disk()[first] === "Not a bat");
+    page.click(page.$('[data-view="done"]')); for (const b of page.doc.querySelectorAll("[data-noise]")) if (page.run(`survey.clusters.find(c => c.id === ${b.dataset.noise}).passes`).includes(first)) { page.click(b); break; }
+    await page.idle(); const all = disk(), seen = disk("looked"), changed = all.findIndex((l, i) => l !== before[i]);   // the same label once more for the whole group: what was an answer stays one
+    assert(all[first] === "Not a bat" && seen[first] === true && changed >= 0 && !seen[changed], JSON.stringify([all, seen]));
   },
 
   async every_button_can_be_reached_with_tab({ page }) {
