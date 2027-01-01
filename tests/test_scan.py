@@ -554,7 +554,7 @@ def test_counts_are_exported_once_there_are_enough_answers():
     answer(s, draw(s, count.FIRST, "2026-10-25"))
     out = report.export(s)
     rows = list(csv.DictReader(open(out["counts"], encoding="utf-8-sig")))
-    assert [r["kind"] for r in rows] == ["all bats", "Myotis muricola"] and (rows[0]["night"], rows[0]["answered_at_random"], rows[0]["recorded_minutes"]) == ("2026-10-25", "100", "120.0"), rows
+    assert [r["kind"] for r in rows] == ["all bats", "Myotis muricola"] and (rows[0]["night"], rows[0]["random_passes_answered"], rows[0]["recorded_minutes"]) == ("2026-10-25", "100", "120.0"), rows
     assert int(rows[0]["from"]) <= int(rows[0]["bat_passes"]) <= int(rows[0]["to"]) and "Counted nights" in (s.results / "report.html").read_text(encoding="utf8")
     answer(s, draw(s, count.FIRST + 20))
     rows = list(csv.DictReader(open(report.export(s)["counts"], encoding="utf-8-sig")))

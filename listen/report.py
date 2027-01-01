@@ -188,7 +188,7 @@ def page(survey: Survey) -> Path:
                     + (f", the first 400 of {len(act)} rows are shown here" if len(act) > 400 else "") + f".</p><table><tr>{head}</tr>{cells}</table>")
     counted = ""
     if rows := [r for r in count.table(survey) if r["kind"] == "all bats"]:
-        cells = "".join(f"<tr><td>{html.escape(r['site'])}</td><td>{html.escape(r['night'])}</td><td><b>{r['bat_passes']}</b></td><td>{r['from']} to {r['to']}</td><td>{r['answered_at_random']} of {r['passes']}</td><td>{r['recorded_minutes']}</td></tr>" for r in rows[:400])
+        cells = "".join(f"<tr><td>{html.escape(r['site'])}</td><td>{html.escape(r['night'])}</td><td><b>{r['bat_passes']}</b></td><td>{r['from']} to {r['to']}</td><td>{r['random_passes_answered']} of {r['passes']}</td><td>{r['recorded_minutes']}</td></tr>" for r in rows[:400])
         counted = ("<h2>Counted nights</h2><p class='note'>A person looked at passes drawn at random, one by one, and the share of bats among them was taken for the whole night. The range holds what chance does, in 95 of 100 cases. "
                    "It knows nothing of wrong answers, and where only few of the passes are bats, a few of them make the count far too high. These are passes Listen has found, and not animals. The number at the top can be another one, because it adds up "
                    "labels and Listen's own guesses. The kinds are in night_counts.csv. One that is not in it can still have been there" + (f". The first 400 of {len(rows)} rows are shown here" if len(rows) > 400 else "") + ".</p>"

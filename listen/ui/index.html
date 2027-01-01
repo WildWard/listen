@@ -548,11 +548,12 @@ function quickPass() {
   if (!Q.order) buildQueue();
   // The server sends the next ones with every answer. One that is no longer ahead (its answer was taken back, or could not be saved) comes
   // again right after the pass on the screen, and a new one goes to the end.
+  let back = 0;
   (counted() || { next: [] }).next.forEach((i, n, next) => {
     const at = Q.order.indexOf(i);
     if (at >= Q.pos || answered(survey.passes[i])) return;
     if (at >= 0) { Q.order.splice(at, 1); Q.pos--; }
-    Q.order.splice(next.slice(n + 1).some(j => Q.order.indexOf(j) >= Q.pos) ? Q.pos + 1 : Q.order.length, 0, i);
+    Q.order.splice(next.slice(n + 1).some(j => Q.order.indexOf(j) >= Q.pos) ? Q.pos + 1 + back++ : Q.order.length, 0, i);
   });
   // skip anything labelled since (in the group view, say), unless the reviewer stepped back to it
   while (Q.pos < Q.order.length && answered(survey.passes[Q.order[Q.pos]]) && !Q.back) Q.pos++;

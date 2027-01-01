@@ -102,6 +102,6 @@ def table(survey) -> list[dict]:
             continue
         minutes = sum(m for (site, night), (_, m) in spent.items() if site == r["site"] and r["night"] in (None, night))
         for kind, c in [("all bats", r["all"]), *((shown_species({"label": name}), c) for name, c in r["kinds"].items())]:
-            rows.append({"site": r["site"], "night": r["night"] or "all nights", "passes": r["passes"], "recorded_minutes": round(minutes, 1) or "", "answered_at_random": r["answered"],
+            rows.append({"site": r["site"], "night": r["night"] or "all nights", "passes": r["passes"], "recorded_minutes": round(minutes, 1) or "", "random_passes_answered": r["answered"],
                          "kind": kind, "bat_passes": c["passes"], "from": c["from"], "to": c["to"]})
     return rows
