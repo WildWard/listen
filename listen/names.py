@@ -6,7 +6,7 @@ UNKNOWN = "Unknown (not in library)"
 NOT_A_BAT = "Not a bat"
 _NOISE_WORDS = {"not a bat", "no bat", "noise", "noises", "insect", "insects", "cricket", "crickets", "cicada", "cicadas", "katydid",
                 "katydids", "rain", "wind", "electronic noise", "electrical noise", "interference", "no id noise", "nem denevér", "zaj",
-                "rovar", "eső"}
+                "rovar", "eső", "bukan kelelawar", "bukan kelawar", "không phải dơi", "ไม่ใช่ค้างคาว", "hindi paniki"}   # and what the button says in every language
 # The genera of the world's bats. The file says where they come from; behind a name there may be a remark.
 _BAT_GENERA = {line.split()[0] for line in (Path(__file__).parent / "bat_genera.txt").read_text(encoding="utf8").splitlines()
                if line.strip() and not line.startswith("#")}

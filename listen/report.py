@@ -187,10 +187,11 @@ def page(survey: Survey) -> Path:
         activity = (f"<h2>Activity per site and night</h2><p class='note'>A night runs from noon to noon. Unchecked not counted: passes of that site and night that Listen takes for not a bat and nobody has checked. Some can be bats. Every row of the same site and night carries the same number. The whole table is in activity.csv"
                     + (f", the first 400 of {len(act)} rows are shown here" if len(act) > 400 else "") + f".</p><table><tr>{head}</tr>{cells}</table>")
     counted = ""
-    if rows := [r for r in count.table(survey) if r["kind"] == "all bats"][:400]:
-        cells = "".join(f"<tr><td>{html.escape(r['site'])}</td><td>{html.escape(r['night'])}</td><td><b>{r['bat_passes']}</b></td><td>{r['from']} to {r['to']}</td><td>{r['answered_at_random']} of {r['passes']}</td><td>{r['recorded_minutes']}</td></tr>" for r in rows)
-        counted = ("<h2>Counted nights</h2><p class='note'>A person answered passes drawn at random, and the share of bats among them was taken for the whole night. The range holds what chance does, in 95 of 100 cases. "
-                   "It knows nothing of wrong answers. These are passes and not animals. The kinds are in night_counts.csv.</p>"
+    if rows := [r for r in count.table(survey) if r["kind"] == "all bats"]:
+        cells = "".join(f"<tr><td>{html.escape(r['site'])}</td><td>{html.escape(r['night'])}</td><td><b>{r['bat_passes']}</b></td><td>{r['from']} to {r['to']}</td><td>{r['answered_at_random']} of {r['passes']}</td><td>{r['recorded_minutes']}</td></tr>" for r in rows[:400])
+        counted = ("<h2>Counted nights</h2><p class='note'>A person looked at passes drawn at random, one by one, and the share of bats among them was taken for the whole night. The range holds what chance does, in 95 of 100 cases. "
+                   "It knows nothing of wrong answers, and where only few of the passes are bats, a few of them make the count far too high. These are passes Listen has found, and not animals. The number at the top can be another one, because it adds up "
+                   "labels and Listen's own guesses. The kinds are in night_counts.csv. One that is not in it can still have been there" + (f". The first 400 of {len(rows)} rows are shown here" if len(rows) > 400 else "") + ".</p>"
                    f"<table><tr><th>Site</th><th>Night</th><th>Bat passes</th><th>Range</th><th>Answered</th><th>Recorded minutes</th></tr>{cells}</table>")
     skipped = ("<h2>Files that were not read</h2><ul>" + "".join(f"<li>{html.escape(k['file'])}: {html.escape(k['reason'])}</li>" for k in survey.skipped[:300])
                + (f"<li>and {len(survey.skipped) - 300} more</li>" if len(survey.skipped) > 300 else "") + "</ul>") if survey.skipped else ""
@@ -200,7 +201,7 @@ h1{{margin:0 0 4px}}table{{border-collapse:collapse;width:100%;margin:16px 0}}td
 .note{{color:#56645c;font-size:13px}}</style></head><body>
 <h1>Bat survey report</h1>
 <p class="note">{html.escape(str(survey.folder))} · generated {datetime.now():%Y-%m-%d %H:%M} with WildWard Listen</p>
-<p><b>{len(survey.bat_passes()) - guessed_noise}</b> bat passes in <b>{files}</b> recordings. <b>{sum(reviewed.values())}</b> reviewed by a person,
+<p><b>{len(survey.bat_passes()) - guessed_noise}</b> passes that are or may be bats, in <b>{files}</b> recordings. <b>{sum(reviewed.values())}</b> reviewed by a person,
 <b>{sum(suggested.values())}</b> suggested by the model and not yet reviewed, <b>{unknown}</b> unidentified.{f" Another {noise} were marked as not a bat." if noise else ""}{f" {guessed_noise} more are probably not bats and nobody has checked them yet." if guessed_noise else ""}</p>
 {cond_note}
 {odd_note}

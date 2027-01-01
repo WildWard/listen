@@ -124,7 +124,7 @@ def run_window(url: str, server, app) -> None:
         return False
 
     def ask():
-        waiting = "survey && Q.pending.size ? {survey: survey.id, passes: [...Q.pending.keys()], labels: [...Q.pending.values()]} : null"
+        waiting = "survey && Q.pending.size ? {survey: survey.id, ...packed(Q.pending)} : null"
         t = threading.Thread(target=lambda: held.append(window.evaluate_js(waiting)), daemon=True)
         t.start()
         t.join(10)   # a page that hangs must not keep the window open
@@ -158,7 +158,7 @@ def run_window(url: str, server, app) -> None:
         for h in held:
             if h and survey and survey.id == h["survey"]:
                 try:
-                    survey.label(h["passes"], None, h["labels"])
+                    survey.label(h["passes"], None, h["labels"], h["looked"])
                 except Exception as e:
                     traceback.print_exc()
                     say_it_failed(f"The last {len(h['passes'])} labels could not be saved. Please give them again next time.\n\n{e}")

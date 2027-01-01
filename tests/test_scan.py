@@ -345,9 +345,14 @@ def test_activity_table_says_what_it_leaves_out():
 
 
 def test_a_sure_genus_is_a_bat():
-    """Four Myotis share the votes and "Not a bat" has the most of any single answer. Then the tables must not say Myotis here and not a bat there."""
+    """Four Myotis share the votes and "Not a bat", or "Unknown", has the most of any single answer. Then the page must not say one thing and the tables another."""
+    for other in (names.NOT_A_BAT, names.UNKNOWN):
+        four_myotis_against(other)
+
+
+def four_myotis_against(other):
     s, rng = engine.Survey(folder()), np.random.default_rng(1)
-    kinds = [names.NOT_A_BAT] + ["Myotis " + x for x in ("muricola", "horsfieldii", "siligorensis", "ater")]
+    kinds = [other] + ["Myotis " + x for x in ("muricola", "horsfieldii", "siligorensis", "ater")]
     m = {"f_char_khz": 50., "f_start_khz": 60., "f_end_khz": 45., "duration_ms": 5., "bandwidth_khz": 15., "slope_khz_ms": 3., "shape": "FM", "n_calls": 5}
     s.passes = [{"id": i, "file": "a.wav", "label": kinds[i % 5] if i < 30 else None, "suggestion": None, "confidence": None, "measures": dict(m), "sound": {"type": "FM"}} for i in range(60)]
     s.emb = rng.normal(0, .2, (60, 1536)).astype(np.float32)
@@ -356,8 +361,8 @@ def test_a_sure_genus_is_a_bat():
             s.emb[i, j * 40:j * 40 + 40] += 1 if i < 30 else .67 if j == 0 else .6
     s.suggest()
     open_ = [p for p in s.passes if not p["label"]]
-    assert any(p["top"][0][0] == names.NOT_A_BAT and p["genus"] == "Myotis" for p in open_), "the case does not come up, make it again"
-    assert not [p for p in open_ if names.is_noise(p["suggestion"]) and p["genus"]]
+    assert any(p["top"][0][0] == other and p["genus"] == "Myotis" for p in open_), "the case does not come up, make it again"
+    assert not [p for p in open_ if not names.is_taxon(p["suggestion"]) and p["genus"]]
 
 
 def made_up_nights(nights=(400, 400), bats=.2, seed=0):
@@ -375,7 +380,7 @@ def made_up_nights(nights=(400, 400), bats=.2, seed=0):
 
 def answer(s, ids):
     for i in ids:
-        s.passes[i]["label"] = "Myotis muricola" if s.passes[i]["true"] else names.NOT_A_BAT
+        s.passes[i].update(label="Myotis muricola" if s.passes[i]["true"] else names.NOT_A_BAT, looked=True)
 
 
 def counted(s, night=None):
@@ -429,7 +434,7 @@ def test_a_skipped_pass_holds_the_count():
     line = draw(s, 200, "2026-10-24")
     answer(s, line[:50] + line[51:200])
     c = counted(s, "2026-10-24")
-    assert c["answered"] == 50 and c["next"][0] == line[50] and not c["all"]["good"]
+    assert c["answered"] == 50 and c["waiting"] == 149 and c["next"][0] == line[50] and not c["all"]["good"]
     answer(s, [line[50]])
     assert counted(s, "2026-10-24")["answered"] == 200
 
@@ -452,6 +457,78 @@ def test_two_microphones_are_drawn_apart():
         p["start"], p["channel"] = s.passes[p["id"] - 150]["start"], 1
     line = draw(s, 300, "2026-10-24")
     assert sum(abs(a - b) == 150 for a, b in zip(line, line[1:])) < 10
+
+
+def test_what_somebody_has_looked_at_is_certain():
+    """Also outside the draw: a count below the bats that were named that night would be nonsense, and so would a range that leaves them out."""
+    s, night, rng = made_up_nights((2000,), bats=.045), "2026-10-24", np.random.default_rng(2)
+    bats, line = [p["id"] for p in s.passes if p["true"]], draw(s, 2000, night)
+    answer(s, line[:100]); free = counted(s, night)["all"]
+    answer(s, bats)
+    c = counted(s, night)["all"]
+    assert c["from"] >= len(bats) > free["from"] and c["from"] <= c["passes"] <= c["to"] == max(free["to"], len(bats)), (len(bats), free, c)
+    for p in s.passes:
+        if p["true"] and p["id"] not in line[:100]:
+            p["label"] = "Myotis ater"   # a kind that the draw has not met
+    assert counted(s, night)["kinds"]["Myotis ater"]["from"] == sum(p["label"] == "Myotis ater" for p in s.passes)
+    answer(s, [i for i in range(2000) if i not in line[150:153]])   # all but three
+    c = counted(s, night)
+    assert c["answered"] == 150 and c["all"]["to"] - c["all"]["from"] <= 3 and c["all"]["from"] <= len(bats) <= c["all"]["to"] and c["all"]["good"], c
+    for _ in range(3000):   # whatever the numbers are, they fit together
+        total = int(rng.integers(1, 400)); n = int(rng.integers(1, total + 1)); k = int(rng.integers(0, n + 1)); yes = k + int(rng.integers(0, total - n + 1)); no = n - k + int(rng.integers(0, total - n - (yes - k) + 1))
+        c = count._count(k, n, total, yes, no)
+        assert yes <= c["from"] <= c["passes"] <= c["to"] <= total - no, (k, n, total, yes, no, c)
+
+
+def test_not_a_bat_is_understood_in_every_language():
+    """What the button says is also typed. A name for noise that is taken for a species would be counted as a bat."""
+    import re
+    text = (Path(engine.__file__).parent / "ui" / "i18n.js").read_text(encoding="utf8")
+    line = next(l for l in text.splitlines() if l.startswith('  "Not a bat":'))
+    said = re.findall(r': "([^"]+)"', line); assert len(said) == 5, line
+    assert {names.clean(w) for w in said + ["Nem denevér", "not a bat"]} == {names.NOT_A_BAT}
+
+
+def test_a_label_for_a_whole_group_is_no_answer():
+    """Nobody has looked at each of its passes. A count that took them for answers would be as good as the group, and its range would not say so."""
+    s, night = made_up_nights((200,)), "2026-10-24"
+    line = draw(s, 200, night)
+    s.suggest = lambda: None
+    s.label(list(range(200)), names.NOT_A_BAT)
+    assert counted(s, night)["answered"] == 0 and counted(s, night)["next"] == line[:count.NEXT] and report.export(s)["counts"] is None
+    s.label(line[:3], None, ["Myotis muricola"] * 3, [True, True, False])
+    assert [s.passes[i]["looked"] for i in line[:3]] == [True, True, False] and counted(s, night)["answered"] == 2 and counted(s, night)["next"][0] == line[2]
+    s.label(line[:1], None, [None], [True])
+    assert not s.passes[line[0]]["looked"] and counted(s, night)["answered"] == 0
+
+
+def test_a_new_scan_knows_which_passes_somebody_looked_at():
+    d = folder(("a.wav", dict(bats=[(.5, 50), (3.5, 50)], seconds=5)))
+    s = scan(d)
+    s.label([0], "Myotis muricola", looked=[True]); s.label([1], "Myotis muricola")
+    s = scan(d, again=True)
+    assert [(p["label"], p["looked"]) for p in s.passes] == [("Myotis muricola", True), ("Myotis muricola", False)], s.passes
+
+
+def test_a_recording_that_is_there_twice_is_drawn_twice():
+    """Side by side in the line, the two passes would be one answer that counts like two, and the range too narrow."""
+    s, night = made_up_nights((300,)), "2026-10-24"
+    alone = draw(s, 300, night)
+    f = s.passes[0]["file"]; s.files["River/card 1/x.wav"] = dict(s.files[f])
+    s.passes += [p | {"id": p["id"] + 300, "file": "River/card 1/x.wav"} for p in s.passes]
+    line = draw(s, 600, night)
+    assert sum(abs(a - b) == 300 for a, b in zip(line, line[1:])) < 10
+    assert [i for i in line if i < 300] == alone   # and those that were there first keep their places
+
+
+def test_the_range_of_a_rare_kind_starts_low_enough():
+    """A kind has a range only if it was seen. So one that was seen once can be as rare as that."""
+    rng = np.random.default_rng(3)
+    for true in (1, 3, 8, 30, 120):
+        y = np.arange(3000) < true
+        rows = [count._count(k, 100, 3000) for k in (int(rng.permutation(y)[:100].sum()) for _ in range(1500)) if k]
+        assert np.mean([c["from"] <= true <= c["to"] for c in rows]) > .92, true
+    assert [count._count(k, 100, 3000)["from"] for k in range(6)] == [0, 1, 5, 17, 31, 66]
 
 
 def test_the_range_keeps_its_promise():
@@ -480,6 +557,11 @@ def test_counts_are_exported_once_there_are_enough_answers():
     answer(s, draw(s, count.FIRST + 20))
     rows = list(csv.DictReader(open(report.export(s)["counts"], encoding="utf-8-sig")))
     assert ("all nights", "180.0") in {(r["night"], r["recorded_minutes"]) for r in rows}
+    next(p for p in s.passes if p["label"] == "Myotis muricola")["label"] = "Myotis"   # the other tables call a genus "Myotis sp."
+    assert {r["kind"] for r in csv.DictReader(open(report.export(s)["counts"], encoding="utf-8-sig"))} == {"all bats", "Myotis muricola", "Myotis sp."}
+    table, count.table = count.table, lambda _: [dict(rows[0], recorded_minutes="", kind="all bats")] * 401
+    try: assert "The first 400 of 401 rows" in Path(report.export(s)["report"]).read_text(encoding="utf8")
+    finally: count.table = table
     for p in s.passes:
         p["label"] = None
     assert report.export(s)["counts"] is None and not (s.results / "night_counts.csv").exists()

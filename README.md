@@ -22,6 +22,7 @@ Point it at a folder of recordings. It finds the bat passes, measures every call
 - Quick review: one pass at a time, keyboard first. Enter to agree, the number keys for the runners-up, `N` for a bat you don't have in your library, `X` for "not a bat", Ctrl+Z to undo.
 - Every pass can be heard 5, 10 or 20 times slower, with pause, a jump to any place and a volume that starts low. 20 times brings the highest calls down to where they are easier on the ears.
 - Group review: label many similar passes at once.
+- Count a night: look at a few hundred passes drawn at random, and Listen works out how many bat passes the whole night holds, with a range.
 - When it is not sure of the species but is of the genus, it says the genus.
 - It checks itself: after ten labels it shows how often its suggestions matched yours in this survey.
 - Notes when something is odd: a constant tone at a frequency none of your species use, a suggestion that does not fit the measured frequency, or a species that is not on the list for your region. The only list so far is a first draft for Hungary. If you can check one for your country, please send it.
@@ -34,8 +35,9 @@ Point it at a folder of recordings. It finds the bat passes, measures every call
 
 **Take away**, all in a folder called `WildWard results` next to your recordings
 - `report.html`: the survey on one page.
-- `activity.csv`: passes per site, night and species, next to the minutes recorded, including nights without bats. Passes you marked "not a bat" are left out, and so are those that only Listen takes for it. The last column says how many of these nobody has checked. Look through them before you call a night empty: on our test evenings from Sumatra roughly one in ten bat passes was among them after 100 answers, and about three times as many when only ten bats had been named. The button for that is under *Sites & nights* and after every export. In `passes.csv` they are the rows with species "Not a bat" and reviewed "no".
-- `night_counts.csv`: bat passes of a night or of all nights of a site, with a range, where you have counted them from random answers (*Count a night* under *Sites & nights*, 100 answers or more). To compare nights, divide by the recorded minutes next to them. The suggested passes in `activity.csv` are no good for that: how many of them are wrong changes from night to night.
+- `activity.csv`: passes per site, night and species, next to the minutes recorded, including nights without bats. Passes you marked "not a bat" are left out, and so are those that only Listen takes for it. The last column says how many of these nobody has checked. Look through them before you call a night empty. On test evenings from Sumatra roughly one in ten bat passes was among them after 100 answers of which half were bats, two in ten when a quarter were, and three in ten after 30 times "not a bat" and only 10 bats. The fewer bats among your answers, the more are lost, so name at least as many as you mark "not a bat". The button for that is under *Sites & nights* and after every export. In `passes.csv` they are the rows with species "Not a bat" and reviewed "no".
+- `night_counts.csv`: bat passes of a night or of all nights of a site, with a 95% range, where you have counted them (*Count a night* under *Sites & nights*, from 100 answers on). These are passes Listen has found, and not animals. The range holds chance and nothing else: where only few of the passes are bats, a few wrong answers make the count far too high. A kind that is not in the table can still have been there. The suggested passes in `activity.csv` have no range, so nobody can tell how far off they are on a given night.
+  - To compare nights of a detector that recorded all the time, divide by the recorded minutes next to them. Triggered files are only as long as there was something to hear, so their minutes grow with the passes: there compare nights with the same hours and settings as they are.
 - `passes.csv` and `calls.csv`: every pass, and the first 60 measured calls of each.
 - `occurrences.csv`: Darwin Core, the format GBIF uses. Only passes a person has identified. Check it before you publish it.
 - In Excel, open the tables with *Data, From Text/CSV*: delimiter comma, and a region with a decimal point, such as English (United States). On computers with a decimal comma, a double-click puts everything into one column. Every export writes the files anew, so save your own changes under another name.
@@ -44,11 +46,13 @@ Point it at a folder of recordings. It finds the bat passes, measures every call
 
 ## Install on Windows
 
-1. On the [GitHub page](https://github.com/WildWard/listen), click **Code → Download ZIP** and unzip it somewhere permanent that is not synced to the cloud, for example `C:\WildWard Listen`.
+1. Download **[WildWard-Listen.zip](https://github.com/WildWard/listen/releases/latest/download/WildWard-Listen.zip)** and unzip it somewhere permanent that is not synced to the cloud, for example `C:\WildWard Listen`.
 2. Double-click **`Install WildWard Listen.bat`**. It sets up its own Python inside that folder, puts the sound model into your user folder and tries everything out on a test recording at the end. No admin rights. It needs internet once (about 1 GB) and 5 to 15 minutes.
 3. Double-click **WildWard Listen** on your desktop. From then on it works without internet.
 
 If you move the folder later, double-click `Install WildWard Listen.bat` once more. That repairs it, also without internet.
+
+**To update**, close Listen, unzip the new version and copy everything in it over your old folder, replacing the files. Then double-click `Install WildWard Listen.bat` once more. Your surveys lie next to your recordings and stay as they are.
 
 Windows may warn that it does not know the publisher, because the app is not signed. If your computer runs *Smart App Control*, it can block the installation completely.
 

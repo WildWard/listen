@@ -658,7 +658,7 @@ class Survey:
     def _entered(self, passes) -> list[dict]:
         """What a person entered on these passes, with all it takes to find the same passes again after a new scan."""
         return [{"file": p["file"], "start": p["start"], "end": p["end"], "channel": p.get("channel", 0), "label": p["label"],
-                 "check": p.get("check"), "te": self.te_for(p["file"]), "khz": _khz(p)}
+                 "check": p.get("check"), "looked": bool(p.get("looked")), "te": self.te_for(p["file"]), "khz": _khz(p)}
                 | {k: v for k, v in self.files.get(p["file"], {}).items() if k in ("print", "frames", "size", "changed")}
                 for p in passes if p.get("label")]
 
@@ -925,7 +925,7 @@ class Survey:
                 if min(b, p["end"]) - max(a, p["start"]) > .5 * min(b - a, p["end"] - p["start"]) and part > share:
                     best, share = p, part
             if best:
-                best["label"], kept = o["label"], kept + 1
+                best["label"], best["looked"], kept = o["label"], bool(o.get("looked")), kept + 1
                 if o.get("check"):
                     best["check"] = o["check"]
             else:
@@ -1009,8 +1009,9 @@ class Survey:
             p["cluster"] = int(order[c])
 
     # ---------- review ----------
-    def label(self, pass_ids: list[int], label: str | None, labels: list | None = None) -> None:
-        """Give passes one label (None clears it), or, for Undo, each pass its own from labels."""
+    def label(self, pass_ids: list[int], label: str | None, labels: list | None = None, looked: list | None = None) -> None:
+        """Give passes one label (None clears it), or, for Undo, each pass its own from labels. looked says for each whether somebody had
+        this very pass before them. Where a whole group got its label at once nobody had, and then it is no answer for a count (count.py)."""
         for n, i in enumerate(pass_ids):
             new = names.clean(labels[n] if labels is not None else label)
             p = self.passes[i]
@@ -1024,7 +1025,7 @@ class Survey:
                     c["genus_right"] = names.genus(c["suggested"]) == names.genus(new)
                 else:
                     p.pop("check")
-            p["label"] = new
+            p["label"], p["looked"] = new, bool(new and looked and looked[n])
         self.save(everything=False)   # first the expert's work, then the learning
         self.suggest()
 
@@ -1134,7 +1135,7 @@ class Survey:
             g = int(gp.argmax())
             g_conf = calibrated(float(gp[g]), "genus")
             sure_genus = g_conf >= SURE and names.is_taxon(str(genera[g]))
-            if sure_genus and names.is_noise(str(clf.classes_[k])):   # its species shared the votes, so each of them alone had fewer than "not a bat"
+            if sure_genus and not names.is_taxon(str(clf.classes_[k])):   # its species shared the votes, so each of them alone had fewer than "not a bat" or "unknown"
                 k = int(np.where(genus_of == genera[g], pr, -1).argmax())
             n["misfit"] = self.frequency_mismatch(p, str(clf.classes_[k]), bands)
             n["suggestion"], n["confidence"] = str(clf.classes_[k]), round(calibrated(float(pr[k]), "species"), 3)

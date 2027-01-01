@@ -61,6 +61,10 @@ for i in range(12):           # four kinds of sound, three passes each
     made.recording(base / f"{i:02d}.wav", [(.1, 40 + i % 4 * 15)], seconds=1.1, sr=192_000, seed=i)
 s = made.scan(base)
 s.label([0], "Myotis muricola"); s.label([1], "Hipposideros larvatus")
+night = tmp / "night"         # and one evening of 45 passes, to count
+for i in range(5):
+    made.recording(night / "River" / f"20261024_20{i}000.wav", [(.1 + j * 1.2, 40 + (i + j) % 4 * 15) for j in range(9)], seconds=11, sr=192_000, seed=20 + i)
+made.scan(night)
 for i, name in enumerate(("Myotis muricola", "Hipposideros larvatus", "Rhinolophus affinis", "Kerivoula papillosa", "Taphozous melanopogon")):
     made.recording(tmp / "library" / name / "a.wav", [(.1, 40 + i * 11)], seconds=1.1, sr=192_000, seed=50 + i)
 srv = server.serve(app, 0)
@@ -70,7 +74,7 @@ for line in sys.stdin:
     ask, out = json.loads(line), {}
     slow[0] = 0
     if "open" in ask:         # a fresh copy of the survey for every test
-        out["folder"] = str(shutil.copytree(base, tmp / ask["open"]))
+        out["folder"] = str(shutil.copytree(night if ask.get("night") else base, tmp / ask["open"]))
         for name in ask.get("extra", []): (tmp / ask["open"] / name).write_bytes(b"x")
         for _ in range(2):    # what the test before may have left running, then this survey
             while app.state == "scanning": time.sleep(.01)
@@ -329,6 +333,8 @@ const TESTS = {
     assert(/nobody has checked them: 3\. Some can be bats/.test(page.text), page.text);
     page.click("Look through them");
     const files = page.run("Q.order.map(i => survey.passes[i].file)"); assert.deepStrictEqual([...files], [...files].sort()); assert.strictEqual(files.length, 3);
+    page.run('[[9, "19:05"], [3, "20:00"], [6, "21:30"]].forEach(([i, t]) => { survey.passes[i].time = { iso: `2026-10-24T${t}:00`, hour: 20, source: "filename" }; }); view = "season"; render()');
+    page.click("Look through them"); assert.deepStrictEqual([...page.run("Q.order")], [9, 3, 6]);   // as they were recorded, whatever the files are called
     const ids = [...page.run("Q.order")]; assert.deepStrictEqual([...ids].sort(), [3, 6, 9]); assert(page.pass === ids[0] && page.offered === "Not a bat");
     page.key("Enter"); await page.idle(); assert(page.pass === ids[1] && disk()[ids[0]] === "Not a bat");
     page.key("/"); page.type("Kerivoula papillosa"); page.key("Enter"); await page.idle(); assert(page.pass === ids[2] && disk()[ids[1]] === "Kerivoula papillosa");
@@ -345,28 +351,62 @@ const TESTS = {
     page.run('survey.counts[1] = { ...survey.counts[1], answered: 40, all: { passes: 120, from: 70, to: 190, good: false }, more: 260, next: [7, 2, 9, 4, 11] }; render()');   // the server has sent the next ones
     assert(/40 answered, about 120 bat passes \(70 to 190\)\. About 260 more answers/.test(page.text), page.text);
     assert.deepStrictEqual([...page.run("Q.order")], [7, 2, 9, 4, 11]);
-    page.key("s"); assert(page.pass === 2 && /comes back in a moment/.test(page.message));   // it does not get lost
+    page.key("s"); assert(page.pass === 2 && /comes back in a moment/.test(page.message) && page.$("#toast").className === "up");   // it does not get lost, and the message does not lie on the buttons
     assert.deepStrictEqual([...page.run("Q.order")], [2, 9, 4, 11, 7]);
     page.run("survey.counts[1].all.good = true; render()"); assert(/You can stop here or go on/.test(page.text));
+    page.run('const many = Array.from({ length: 250 }, (_, i) => ({ ...survey.counts[1], site: "Site " + i, waiting: i && 0 || 12 })); survey.counts.push(...many); view = "season"; render()');
+    assert(page.doc.querySelectorAll("[data-count]").length === 252 && /40 \(\+12\)/.test(page.text) && /In brackets/.test(page.text)); page.run('survey.counts.splice(2); view = "quick"; render()');   // every night can be counted
     page.key("x"); await page.idle(); assert(disk()[2] === "Not a bat");
     page.click(page.$('[data-view="quick"]')); assert(!/A first number|You can stop here/.test(page.text) && page.run("Q.counting") === null);
   },
 
   async a_count_is_the_answer_of_the_user_and_not_of_listen({ page, disk }) {
     const c = { site: "", night: "2026-10-24", passes: 400, answered: 0, next: [7, 2, 9], all: null, kinds: {}, more: null };
-    page.run(`Object.assign(survey.passes[7], { suggestion: "Not a bat", confidence: .9, misfit: null, top: [["Not a bat", .9], ["Rhinolophus affinis", .06], ["Myotis muricola", .04]] });
+    const hints = `for (const i of [7, 2]) Object.assign(survey.passes[i], { sound: { type: "x", hint: "typical of horseshoe bats (Rhinolophus)" }, unusual: { f_khz: 50, gap: .3, nearest: "Myotis ater", nearest_khz: 40 } });
+      survey.self_check = { n: 12, right: 10, genus_right: 11, n_sure: 6, right_sure: 6 }; survey.counts = [${JSON.stringify(c)}];`;
+    page.run(hints + `Object.assign(survey.passes[7], { suggestion: "Not a bat", confidence: .9, misfit: null, top: [["Not a bat", .9], ["Rhinolophus affinis", .06], ["Myotis muricola", .04]] });
       Object.assign(survey.passes[2], { suggestion: "Rhinolophus affinis", confidence: .9, misfit: { low: 1, high: 2, f_khz: 3 }, top: [["Rhinolophus affinis", .9], ["Myotis muricola", .06], ["Kerivoula papillosa", .04]] });
-      survey.counts = [${JSON.stringify(c)}]; startCount(countKey(survey.counts[0]))`);
+      startCount(countKey(survey.counts[0]))`);
+    const silent = () => !page.offered && !/Listen suggests|typical of|Unusual frequency|Frequency check|Group \d|matched|%/.test(page.text);
     const names = () => page.doc.querySelectorAll(".alt").map(b => b.dataset.qlabel), open = disk().filter(l => !l).length;
     for (const id of [7, 2]) {   // what Listen takes for a bat and what it takes for noise look the same
-      assert(page.pass === id && !page.offered && /What is it\?/.test(page.text) && !/Listen suggests|%/.test(page.$(".decide").textContent) && !/Frequency check/.test(page.$(".flags").textContent), page.text);
-      assert.deepStrictEqual(names(), ["Myotis muricola", "Rhinolophus affinis"]);
+      assert(page.pass === id && silent() && /What is it\?/.test(page.text), page.text);
+      assert.deepStrictEqual(names(), ["Hipposideros larvatus", "Myotis muricola"]);   // the two names of this survey, and not its guesses
       page.key("Enter"); assert(page.focus.id === "qtype" && disk().filter(l => !l).length === open); page.key("Escape");   // Enter agrees to nothing
       page.key("s");
     }
     assert(page.pass === 9); page.key("s"); assert(page.pass === 7); page.key("n"); await page.idle(); assert.strictEqual(disk()[7], "Unknown (not in library)");
-    page.key("ArrowLeft"); assert(page.pass === 7 && /Already labelled/.test(page.text));
+    page.run(hints); page.key("ArrowLeft"); assert(page.pass === 7 && /Already labelled/.test(page.text) && silent(), page.text);   // nor afterwards, as long as the count goes on
     page.click(page.$('[data-view="quick"]')); assert(page.offered);   // outside the count Listen says again what it thinks
+  },
+
+  async a_real_night_is_counted_to_its_end({ page, disk }) {   // with the counts of the server, and everything that can come in between
+    const go = () => { page.click(page.$('[data-view="season"]')); page.click(page.$("[data-count]")); }, said = n => assert(new RegExp(`\\b${n} answered`).test(page.text), page.text), learn = s => ask({ slow: s });
+    go(); page.key("x"); page.key("n"); page.key("x"); await page.idle(); said(3);
+    await learn(.3); const id = page.pass;   // Back while Listen is still learning: the answer stands, nothing else is offered, and Enter keeps it
+    page.key("x"); await page.until(() => page.running); page.key("ArrowLeft"); assert(page.pass === id && page.running && /Already labelled/.test(page.text) && !page.offered && !/Listen suggests/.test(page.text), page.text);
+    page.key("Enter"); assert(page.pass !== id); await page.idle(); await learn(0); assert.strictEqual(disk()[id], "Not a bat"); said(4);
+    go(); page.key("z", { ctrl: true }); await page.idle(); assert(page.pass === id && !disk()[id]);   // an answer from before the count was opened again
+    page.key("x"); await page.idle(); assert(page.pass !== null && page.pass !== id); said(4);
+    const next = page.pass; page.key("x"); await page.idle(); said(5); await learn(.3);
+    page.key("z", { ctrl: true }); page.key("x"); await page.idle(); await learn(0);   // the next answer is quicker than the Undo
+    assert(!disk()[next] && page.run("Q.order.indexOf(" + next + ") >= Q.pos"));
+    page.broken = true; page.key("x"); await page.idle(); page.broken = false; assert(/Could not save/.test(page.message));
+    page.click("Not a bat"); await page.idle(); const second = page.pass; page.doc.press(page.button("Not a bat"), 2); await page.idle(); assert(page.pass === second && !disk()[second]);   // the second half of a double click
+    for (let n = 0; page.pass !== null; n++) { assert(n < 60, "no end"); page.key("x"); await page.idle(); }
+    said(45); assert(disk("looked").every(Boolean) && !/You can stop here|A first number/.test(page.text), page.text);
+  },
+
+  async a_label_for_a_whole_group_is_no_answer({ page, disk }) {
+    let id = page.pass; page.key("x"); await page.idle(); assert(disk("looked")[id] === true);   // one pass on the screen, one answer
+    page.click(page.$('[data-view="todo"]')); page.click(page.$("[data-noise]")); await page.idle();
+    const [first, second] = disk().map((l, i) => l === "Not a bat" && i !== id ? i : -1).filter(i => i >= 0), before = disk(); assert(second && !disk("looked")[first] && !disk("looked")[second]);
+    const c = { site: "", night: "2026-10-24", passes: 400, answered: 0, next: [first, second], all: null, kinds: {}, more: null };
+    page.run(`survey.counts = [${JSON.stringify(c)}]; startCount(countKey(survey.counts[0]))`);
+    assert(page.pass === first && /What is it\?/.test(page.text) && !/Labelled as|Already labelled/.test(page.text), page.text);
+    page.key("x"); assert(page.pass === second); await page.idle();
+    assert(disk("looked")[first] === true && !disk("looked")[second]); assert.deepStrictEqual(disk(), before);
+    page.key("z", { ctrl: true }); await page.idle(); assert(disk("looked")[first] === false); assert.deepStrictEqual(disk(), before);   // Undo takes back this answer, and not the step before it
   },
 
   async every_button_can_be_reached_with_tab({ page }) {
@@ -565,10 +605,10 @@ const TESTS = {
     const asked = fs.readFileSync(path.join(ROOT, "run.py"), "utf8").match(/waiting = "(.*)"/);   // what the app's own window asks the page before it closes
     if (asked) {
       const held = page.run(asked[1]);
-      assert(held.survey === page.run("survey.id") && held.labels.every(l => l === "Not a bat")); assert.deepStrictEqual([...held.passes].sort((a, b) => a - b), open);
+      assert(held.survey === page.run("survey.id") && held.labels.every(l => l === "Not a bat") && held.looked.every(l => l === false)); assert.deepStrictEqual([...held.passes].sort((a, b) => a - b), open);
     }
     page.close();
-    await page.until(() => disk().every(Boolean), 5000); await page.left;
+    await page.until(() => disk().every(Boolean), 5000); await page.left; assert(!disk("looked").some(Boolean));
   },
 
   async nothing_is_drawn_over_another_screen({ page, folder, disk }) {
@@ -713,10 +753,10 @@ const TESTS = {
     if (only.length && !only.some(o => name.includes(o))) continue;
     let page; stumbled = null;
     try {
-      const { folder } = await ask({ open: name, extra: name.startsWith("files_") ? ["a.mp3", "b.wav"] : [] });
+      const { folder } = await ask({ open: name, night: /real_night/.test(name), extra: name.startsWith("files_") ? ["a.mp3", "b.wav"] : [] });
       page = await Page.open(`http://127.0.0.1:${port}`);
-      const disk = (tries = 99) => {   // the labels as they are saved; for an instant, while the server swaps the file, there is none
-        try { return JSON.parse(fs.readFileSync(path.join(folder, ".wildward", "survey.json"), "utf8")).passes.map(p => p.label); } catch (e) { if (!tries) throw e; return disk(tries - 1); }
+      const disk = (what = "label", tries = 99) => {   // the labels as they are saved; for an instant, while the server swaps the file, there is none
+        try { return JSON.parse(fs.readFileSync(path.join(folder, ".wildward", "survey.json"), "utf8")).passes.map(p => p[what]); } catch (e) { if (!tries) throw e; return disk(what, tries - 1); }
       };
       await test({ page, folder, disk }); await page.idle();
       if (stumbled) throw stumbled;

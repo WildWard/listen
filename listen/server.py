@@ -351,8 +351,8 @@ def make_handler(app: App):
                     return
                 ids = [int(i) for i in body.get("passes", []) if 0 <= int(i) < len(app.survey.passes)]
                 with app.lock:   # one retrain at a time: quick review sends labels back to back
-                    labels = body.get("labels")
-                    app.survey.label(ids, body.get("label"), labels if labels and len(labels) == len(ids) else None)
+                    labels, looked = ([*v] if isinstance(v, list) and len(v) == len(ids) else None for v in (body.get("labels"), body.get("looked")))
+                    app.survey.label(ids, body.get("label"), labels, looked)
                     return self._json(app.survey.summary())
             if self.path == "/api/context":
                 if not self._ready(body):

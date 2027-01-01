@@ -276,8 +276,8 @@ for key in "NXNX":
     js(f"document.body.dispatchEvent(new KeyboardEvent('keydown', {{ key: '{key}', code: 'Key{key}', bubbles: true }})); 1")
     time.sleep(.1)
 """, d, "--port", 0)
-    labels = [p["label"] for p in json.loads((d / ".wildward" / "survey.json").read_text(encoding="utf8"))["passes"]]
-    assert sorted(map(str, labels)) == ["Not a bat"] * 2 + ["Unknown (not in library)"] * 2, labels
+    passes = json.loads((d / ".wildward" / "survey.json").read_text(encoding="utf8"))["passes"]
+    assert sorted((str(p["label"]), p["looked"]) for p in passes) == [("Not a bat", True)] * 2 + [("Unknown (not in library)", True)] * 2, passes
     shutil.rmtree(home, ignore_errors=True)
 
 
