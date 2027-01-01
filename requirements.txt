@@ -3,7 +3,7 @@ scipy==1.18.1
 soundfile==0.14.0
 scikit-learn==1.9.1
 pillow==13.0.0
-tensorflow-cpu==2.21.0; sys_platform != "darwin"
-tensorflow==2.21.0; sys_platform == "darwin"   # no tensorflow-cpu build for macOS
+tensorflow-cpu==2.21.0; sys_platform != "darwin" and platform_machine != "aarch64"
+tensorflow==2.21.0; sys_platform == "darwin" or platform_machine == "aarch64"   # no tensorflow-cpu build for macOS and for Linux on Arm (Raspberry Pi)
 kagglehub==1.0.3
 pywebview==6.2.1   # desktop window
