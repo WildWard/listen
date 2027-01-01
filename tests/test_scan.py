@@ -520,7 +520,12 @@ def test_a_recording_that_is_there_twice_is_drawn_twice():
     s.passes += [p | {"id": p["id"] + 300, "file": "River/card 1/x.wav"} for p in s.passes]
     line = draw(s, 600, night)
     assert sum(abs(a - b) == 300 for a, b in zip(line, line[1:])) < 10
-    assert [i for i in line if i < 300] == alone   # and those that were there first keep their places
+    answer(s, line[:200]); before = counted(s, night)
+    s.passes = [p | {"id": n} for n, p in enumerate(s.passes[300:] + s.passes[:300])]   # a new scan finds the copy first: no answer is lost
+    assert before["answered"] == 200 and counted(s, night)["answered"] == 200 and counted(s, night)["all"] == before["all"]
+    s = made_up_nights((300,)); s.files["A backup/20261024_200000.wav"] = dict(s.files[f])   # and a copy at another site has nothing to do with this one
+    s.passes = [p | {"id": n, "file": "A backup/20261024_200000.wav" if n < 300 else f} for n, p in enumerate(s.passes + s.passes)]
+    assert {r["site"]: [i % 300 for i in r["next"]] for r in count.counts(s)} == {"A backup": alone[:count.NEXT], "River": alone[:count.NEXT]}
 
 
 def test_the_range_of_a_rare_kind_starts_low_enough():

@@ -47,9 +47,13 @@ def _count(k: int, n: int, total: int, yes: int = 0, no: int = 0) -> dict:
     return {"passes": number, "from": first, "to": last, "good": bool(number and n >= min(FIRST, total) and (last - first) / 2 <= GOAL * number)}
 
 
+def _answered(p: dict) -> bool:
+    return bool(p["label"] and p.get("looked"))
+
+
 def _row(site: str, night: str | None, passes: list[dict], place: dict) -> dict:
     line = sorted(passes, key=lambda p: place[p["id"]])
-    open_ = [not (p["label"] and p.get("looked")) for p in line]
+    open_ = [not _answered(p) for p in line]
     n = open_.index(True) if True in open_ else len(line)
     drawn, every = (Counter(p["label"] for p, still in zip(line[:m], open_) if not still) for m in (n, len(line)))
     bats = [name for name, _ in every.most_common() if not names.is_noise(name)]
@@ -74,17 +78,21 @@ def counts(survey) -> list[dict]:
     """For every site its nights, and before them all nights together (night: None) where there are several. Each with how many passes are
     answered in the fixed order, what that says, and which passes come next."""
     from .report import which_night   # here, because report needs the survey, and the survey needs this
-    recording, place, sites, seen = {}, {}, {}, Counter()
+    recording, place, sites, twins = {}, {}, {}, {}
     for p in survey.passes:
         f = p["file"]
         if f not in recording:
             recording[f] = (survey.site_of(f) or "", (survey.files.get(f) or {}).get("print") or f.replace("\\", "/"))
         site, sound = recording[f]
         tm = p.get("time") or {}
-        who = sound, f"{p['start']:.2f}", p.get("channel") or 0
-        place[p["id"]] = (_place_in_line(sound, p["start"], who[2], seen[who]), p["id"])
-        seen[who] += 1
+        twins.setdefault((site, sound, f"{p['start']:.2f}", p.get("channel") or 0), []).append(p)
         sites.setdefault(site, {}).setdefault(which_night(tm.get("iso"), tm.get("source")), []).append(p)
+    for (_, sound, _, channel), same in twins.items():
+        line = [_place_in_line(sound, same[0]["start"], channel, n) for n in range(len(same))]
+        if len(same) > 1:   # the same sound twice at one site: whoever has an answer stands further ahead, also when a new scan finds the copy first
+            line.sort()
+            same.sort(key=lambda p: (not _answered(p), p["id"]))
+        place.update((p["id"], (where, p["id"])) for where, p in zip(line, same))
     out = []
     for site, nights in sorted(sites.items()):
         if len(nights) > 1:
